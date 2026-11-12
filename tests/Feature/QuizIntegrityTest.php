@@ -129,6 +129,58 @@ class QuizIntegrityTest extends TestCase
         $this->assertSame(end($orders), $stems($this->get(route('learn.assignments.show', $quiz))->getContent()));
     }
 
+    /**
+     * Picks options the way a student does, by what is written on their screen, with questions and
+     * options both shuffled, and checks the mark and the results page agree with what they picked.
+     */
+    public function test_options_picked_on_screen_are_marked_correctly_when_everything_is_shuffled(): void
+    {
+        $maths = Subject::where('slug', 'core-mathematics')->value('id');
+        $this->actingAs($this->teacher)->post(route('teach.classes.store'), ['name' => 'SHS 1 S12', 'subject_id' => $maths, 'joining_open' => '1']);
+        $this->post(route('teach.assignments.store', Classroom::firstOrFail()), ['type' => 'quiz', 'title' => 'Mid-sem', 'shuffle_options' => '1', 'shuffle_questions' => '1', 'show_answers' => '1']);
+        $quiz = Assignment::firstOrFail();
+        // "What is n + n?": the right answer is the text 2n, stored under a different letter each time.
+        foreach (range(1, 8) as $n) {
+            $options = ['0', '1', '99', '77'];
+            $correct = ['A', 'B', 'C', 'D'][$n % 4];
+            $options[$n % 4] = (string) ($n * 2);
+            $this->post(route('teach.assignments.questions.store', $quiz), ['subject_id' => $maths, 'stem' => "What is {$n} + {$n}?", 'options' => $options, 'correct' => $correct]);
+        }
+        $this->post(route('teach.assignments.publish', $quiz));
+        auth()->logout();
+
+        foreach (range(1, 5) as $i) {
+            $this->student($quiz);
+            $html = $this->get(route('learn.assignments.take', $quiz))->assertOk()->getContent();
+
+            // Each question as the student sees it: its number n, then [option id => text shown].
+            $picked = [];
+            $expectedRight = 0;
+            foreach (array_slice(explode('<fieldset', $html), 1) as $fieldset) {
+                preg_match('/What is (\d) \+ \d\?/', $fieldset, $stem);
+                preg_match('/name="answers\[([^\]]+)\]"/', $fieldset, $ulid);
+                preg_match_all('/value="([A-E])"[^>]*>\s*<span><strong class="mr-1">[A-E]\.<\/strong>\s*([^<]+)<\/span>/', $fieldset, $m, PREG_SET_ORDER);
+                $shown = collect($m)->mapWithKeys(fn ($o) => [$o[1] => trim($o[2])]);
+                $this->assertCount(4, $shown);
+                $n = (int) $stem[1];
+                // Odd-numbered sums: pick the right text; even: pick the first wrong text shown.
+                $want = $n % 2 ? (string) ($n * 2) : $shown->first(fn ($text) => $text !== (string) ($n * 2));
+                $picked[$ulid[1]] = [$shown->search($want), $want];
+                $expectedRight += $n % 2;
+            }
+            $this->assertCount(8, $picked);
+
+            $this->post(route('learn.assignments.submit-quiz', $quiz), ['answers' => array_map(fn ($p) => $p[0], $picked)]);
+            $this->assertSame((float) $expectedRight, (float) Submission::latest('id')->first()->score, "Student {$i}'s mark");
+
+            // The results page marks as "your answer" exactly the text the student picked.
+            $results = $this->get(route('learn.assignments.show', $quiz))->getContent();
+            preg_match_all('/([^>]+?) <span class="text-xs">\(your answer\)<\/span>/', $results, $yours);
+            $this->assertEqualsCanonicalizing(array_column($picked, 1), array_map(fn ($t) => trim(preg_replace('/^[A-E]\.\s*/', '', $t)), $yours[1]));
+            auth()->logout();
+        }
+    }
+
     public function test_student_signs_out_mid_quiz_and_carries_on_with_the_saved_answers(): void
     {
         $this->freezeTime();
