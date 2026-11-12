@@ -88,6 +88,39 @@ class QuizIntegrityTest extends TestCase
             ->assertSee('Go over answers by what the option says, not by its letter.');
     }
 
+    public function test_student_signs_out_mid_quiz_and_carries_on_with_the_saved_answers(): void
+    {
+        $this->freezeTime();
+        $quiz = $this->quiz(['time_limit_minutes' => 30]);
+        $student = $this->student($quiz);
+        $question = Question::firstOrFail();
+
+        $this->get(route('learn.assignments.take', $quiz))->assertOk()
+            ->assertSee('Save and sign out')->assertSee('The timer keeps running while you are away.')
+            ->assertSee('Time is not up yet', false);
+        $this->post(route('learn.assignments.save', $quiz), ['answers' => [$question->ulid => 'B', 'not-a-question' => 'A']])->assertNoContent();
+        $this->assertSame([$question->ulid => 'B'], Submission::firstOrFail()->answers);
+        $this->assertNull(Submission::firstOrFail()->submitted_at);
+        $this->post(route('logout'));
+
+        // Back again (any computer): the saved answer is ticked and the timer has kept running.
+        $this->travel(10)->minutes();
+        $paper = $this->actingAs($student)->get(route('learn.assignments.take', $quiz))->assertOk();
+        $this->assertMatchesRegularExpression('/value="B"\s+checked/', $paper->getContent());
+        $this->assertSame(20 * 60, $paper->viewData('secondsLeft'));
+
+        // Time runs out while signed out: the saved answers are marked, not an empty paper.
+        $this->travel(25)->minutes();
+        $this->get(route('learn.assignments.take', $quiz))->assertRedirect(route('learn.assignments.show', $quiz));
+        $submission = Submission::firstOrFail();
+        $this->assertNotNull($submission->submitted_at);
+        $this->assertSame(1.0, (float) $submission->score);
+
+        // Nothing more is saved after submitting.
+        $this->post(route('learn.assignments.save', $quiz), ['answers' => [$question->ulid => 'A']])->assertNoContent();
+        $this->assertSame([$question->ulid => 'B'], $submission->fresh()->answers);
+    }
+
     public function test_the_quiz_page_keeps_choices_in_the_browser_until_submitted(): void
     {
         $quiz = $this->quiz();

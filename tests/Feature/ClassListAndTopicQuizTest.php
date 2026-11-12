@@ -104,8 +104,8 @@ class ClassListAndTopicQuizTest extends TestCase
         $row = $this->upload("Esi Mensah,JHS 2B\n")[0];
         auth()->logout();
 
-        $this->post(route('login.attempt'), ['login' => strtoupper($row['username']), 'password' => $row['pin']])->assertRedirect(route('learn.dashboard'));
-        // No phone, so no SMS verification step.
+        // First sign-in asks for a phone number (skippable); there is no SMS verification step.
+        $this->post(route('login.attempt'), ['login' => strtoupper($row['username']), 'password' => $row['pin']])->assertRedirect(route('learn.phone'));
         $this->get(route('learn.classes.index'))->assertOk()->assertSee('JHS 2B');
         $this->get(route('learn.dashboard'))->assertOk();
     }
@@ -140,7 +140,7 @@ class ClassListAndTopicQuizTest extends TestCase
         auth()->logout();
 
         $this->post(route('login.attempt'), ['login' => $row['username'], 'password' => $row['pin']])->assertSessionHasErrors('login');
-        $this->post(route('login.attempt'), ['login' => $row['username'], 'password' => $pin])->assertRedirect(route('learn.dashboard'));
+        $this->post(route('login.attempt'), ['login' => $row['username'], 'password' => $pin])->assertRedirect(route('learn.phone'));
         auth()->logout();
 
         // Only the teacher who made the account can reset it, and only for class-list accounts.
@@ -208,7 +208,7 @@ class ClassListAndTopicQuizTest extends TestCase
         $this->get(route('teach.class-list.create'))->assertSee('<strong>Email</strong>', false);
     }
 
-    public function test_student_with_an_email_signs_in_with_it_and_chooses_a_password(): void
+    public function test_student_with_an_email_signs_in_with_it_without_changing_the_pin(): void
     {
         $row = $this->upload("Full name,Class,Email\nEsi Mensah,JHS 2B,esi@example.com\n")[0];
         $this->assertSame('esi@example.com', $row['email']);
@@ -217,17 +217,15 @@ class ClassListAndTopicQuizTest extends TestCase
         $this->assertStringContainsString('"Esi Mensah","JHS 2B",esi@example.com,'.$row['username'].','.$row['pin'], $this->get(route('teach.class-list.download'))->streamedContent());
         auth()->logout();
 
-        // First sign-in with the email and PIN goes to "choose your password".
-        $this->post(route('login.attempt'), ['login' => 'esi@example.com', 'password' => $row['pin']])->assertRedirect(route('learn.dashboard'));
-        $this->get(route('learn.dashboard'))->assertRedirect(route('password.change'));
-        $this->put(route('password.change.update'), ['current_password' => $row['pin'], 'password' => 'mangoTree2026', 'password_confirmation' => 'mangoTree2026'])
-            ->assertRedirect(route('learn.dashboard'));
+        // First sign-in asks only for a phone number (no password change), then the student is in.
+        $this->post(route('login.attempt'), ['login' => 'esi@example.com', 'password' => $row['pin']])->assertRedirect(route('learn.phone'));
+        $this->get(route('learn.phone'))->assertOk()->assertSee('Skip for now');
+        $this->get(route('learn.dashboard'))->assertOk();
         $this->get(route('learn.classes.index'))->assertOk()->assertSee('JHS 2B');
         auth()->logout();
 
-        // From then on the account is theirs: the PIN no longer works, their password does.
-        $this->post(route('login.attempt'), ['login' => 'esi@example.com', 'password' => $row['pin']])->assertSessionHasErrors('login');
-        $this->post(route('login.attempt'), ['login' => $row['username'], 'password' => 'mangoTree2026'])->assertRedirect(route('learn.dashboard'));
+        // The PIN keeps working, with the email or the username; the phone question is not asked again.
+        $this->post(route('login.attempt'), ['login' => $row['username'], 'password' => $row['pin']])->assertRedirect(route('learn.dashboard'));
     }
 
     public function test_a_self_registered_student_is_added_to_the_class_by_email(): void

@@ -148,8 +148,9 @@ class ClassListImporter
                     'managed_by_id' => $teacher->id,
                     'account_type' => AccountType::Student,
                     'status' => UserStatus::Active,
-                    // With an email the account is the student's own: they choose their own password.
-                    'must_change_password' => $email !== null,
+                    // No forced password change: it held students up at the start of tests. On their
+                    // first sign-in they are asked for a phone number instead (Learn\ProfileController).
+                    'must_change_password' => false,
                 ])->save();
                 if ($email !== null) {
                     $existing[$email] = $student;
@@ -172,8 +173,7 @@ class ClassListImporter
     public function resetPin(User $student): string
     {
         $pin = self::newPin();
-        // A student with an email chooses their own password again after a reset.
-        $student->forceFill(['password' => $pin, 'must_change_password' => $student->email !== null])->save();
+        $student->forceFill(['password' => $pin, 'must_change_password' => false])->save();
         Audit::record('classroom', 'class_list.pin_reset', "PIN reset for {$student->name}", $student);
 
         return $pin;

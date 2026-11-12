@@ -10,7 +10,7 @@
         $isTeacher ? ['My lesson plans', route('teach.lesson-plans.index'), 'fa-clipboard-list', request()->routeIs('teach.lesson-plans.*')] : null,
         $isTeacher ? ['My video tutorials', route('teach.videos.index'), 'fa-circle-play', request()->routeIs('teach.videos.*')] : null,
         $isTeacher ? ['Lesson materials', route('teach.materials.index'), 'fa-folder-open', request()->routeIs('teach.materials.*')] : null,
-        $isTeacher ? ['My profile', route('teach.profile.edit'), 'fa-id-badge', request()->routeIs('teach.profile.*')] : null,
+        $isTeacher ? ['My profile', route('teach.profile.edit'), 'fa-id-badge', request()->routeIs('teach.profile.*')] : ['My profile', route('learn.profile.edit'), 'fa-id-badge', request()->routeIs('learn.profile.*')],
         $isTeacher ? null : ['My progress', route('learn.progress'), 'fa-chart-line', request()->routeIs('learn.progress')],
         ['Study by class', route('study.index'), 'fa-layer-group', request()->routeIs('study.*')],
         ['Past Questions', route('library.index'), 'fa-book-open', request()->routeIs('library.*')],

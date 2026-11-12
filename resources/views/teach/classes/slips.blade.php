@@ -38,7 +38,7 @@
                     <dt>Username</dt><dd>{{ $row['username'] }}</dd>
                     <dt>PIN</dt><dd class="pin">{{ $row['pin'] }}</dd>
                 </dl>
-                <p class="where">Sign in at {{ route('login') }}@if (! empty($row['email'])) with your email or username. You will choose your own password the first time.@else with your username. Keep your PIN secret.@endif</p>
+                <p class="where">Sign in at {{ route('login') }}@if (! empty($row['email'])) with your email or username. Keep your PIN secret.@else with your username. Keep your PIN secret.@endif</p>
             </section>
         @endforeach
     </div>

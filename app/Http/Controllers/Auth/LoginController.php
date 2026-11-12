@@ -81,7 +81,13 @@ class LoginController extends Controller
         Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
+        $firstLogin = $user->last_login_at === null;
         $user->forceFill(['last_login_at' => now()])->save();
+
+        // Class-list students are asked for a phone number on their first sign-in (they may skip it).
+        if ($firstLogin && $user->isClassManaged() && ! $user->phone) {
+            return redirect()->route('learn.phone');
+        }
 
         return redirect()->intended(route($user->homeRoute()));
     }

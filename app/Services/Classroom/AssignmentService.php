@@ -328,6 +328,27 @@ class AssignmentService
         return max(0, $quiz->time_limit_minutes * 60 - (int) $submission->started_at->diffInSeconds(now()));
     }
 
+    /**
+     * Keeps a student's answers so far while the quiz is open, so they can sign out (or lose the
+     * connection) and carry on later, on any computer. The timer keeps running meanwhile.
+     *
+     * @param  array<string, string|null>  $answers  as for submitQuiz()
+     */
+    public function saveDraft(Assignment $quiz, Submission $submission, array $answers): void
+    {
+        if ($submission->isSubmitted()) {
+            return;
+        }
+        $kept = [];
+        foreach ($quiz->questions()->get(['questions.id', 'questions.ulid', 'questions.type']) as $question) {
+            $given = QuizAnswer::clean($question->type, $answers[$question->ulid] ?? null);
+            if ($given !== null) {
+                $kept[$question->ulid] = $given;
+            }
+        }
+        $submission->forceFill(['answers' => $kept])->save();
+    }
+
     /** @param array<string, string|null> $answers question ulid => option id, or the typed answer for fill in the blank */
     public function submitQuiz(Assignment $quiz, Submission $submission, array $answers): Submission
     {

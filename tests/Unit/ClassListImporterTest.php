@@ -326,7 +326,7 @@ class ClassListImporterTest extends TestCase
 
         $ama = User::where('email', 'ama@example.com')->firstOrFail();
         $this->assertSame($withEmail['username'], $ama->username);
-        $this->assertTrue($ama->must_change_password, 'Students with an email choose their own password.');
+        $this->assertFalse($ama->must_change_password, 'No forced password change: it held students up before tests.');
         $this->assertTrue(Hash::check($withEmail['pin'], $ama->password));
         $this->assertTrue(User::findByLogin('AMA@example.com')->is($ama));
         $this->assertFalse(User::where('username', $withoutEmail['username'])->first()->must_change_password);
@@ -402,7 +402,7 @@ class ClassListImporterTest extends TestCase
         $this->assertSame(0, Classroom::count());
     }
 
-    public function test_resetting_the_pin_of_a_student_with_an_email_asks_for_a_new_password(): void
+    public function test_resetting_a_pin_never_asks_for_a_new_password(): void
     {
         $result = $this->importer->import($this->teacher(), $this->emailRows([['Ama Owusu', 'JHS 2A', 'ama@example.com'], ['Kofi Annan']]));
         $ama = User::where('email', 'ama@example.com')->firstOrFail();
@@ -412,7 +412,7 @@ class ClassListImporterTest extends TestCase
         $this->importer->resetPin($ama);
         $this->importer->resetPin($kofi);
 
-        $this->assertTrue($ama->fresh()->must_change_password);
+        $this->assertFalse($ama->fresh()->must_change_password);
         $this->assertFalse($kofi->fresh()->must_change_password);
     }
 }

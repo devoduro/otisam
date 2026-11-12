@@ -52,8 +52,9 @@ class AssignmentController extends Controller
 
         $secondsLeft = $this->service->secondsLeft($assignment, $submission);
         if ($secondsLeft === 0) {
-            // Time ran out without a submission (closed tab, lost connection): mark what we have.
-            $this->service->submitQuiz($assignment, $submission, []);
+            // Time ran out without a submission (signed out, closed tab, lost connection): mark the
+            // answers saved so far.
+            $this->service->submitQuiz($assignment, $submission, $submission->answers ?? []);
 
             return redirect()->route('learn.assignments.show', $assignment)->with('error', 'Time was up for this quiz.');
         }
@@ -65,7 +66,23 @@ class AssignmentController extends Controller
             'revisions' => $revisions,
             'submission' => $submission,
             'secondsLeft' => $secondsLeft,
+            'saved' => $submission->answers ?? [],
         ]);
+    }
+
+    /** The quiz page saves the answers so far as the student works (see AssignmentService::saveDraft). */
+    public function saveDraft(Request $request, Assignment $assignment): Response
+    {
+        $this->authorizeStudent($request, $assignment);
+        abort_unless($assignment->isQuiz(), 404);
+        $submission = Submission::where('assignment_id', $assignment->id)->where('student_id', $request->user()->id)->firstOrFail();
+        $answers = $request->validate(['answers' => ['array'], 'answers.*' => ['nullable', 'string', 'max:500']])['answers'] ?? [];
+        // A short grace period covers a save sent just as the time ran out.
+        if ($assignment->isOpen() && ($assignment->time_limit_minutes === null || $submission->started_at?->diffInSeconds(now()) <= $assignment->time_limit_minutes * 60 + 60)) {
+            $this->service->saveDraft($assignment, $submission, $answers);
+        }
+
+        return response()->noContent();
     }
 
     /** The quiz page reports each time the student switches away from it (another tab or app). */

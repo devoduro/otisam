@@ -163,6 +163,10 @@ Route::middleware(['auth', 'account:student,teacher', 'phone.verified', 'passwor
 Route::middleware(['auth', 'account:student', 'phone.verified', 'password.fresh'])->prefix('learn')->name('learn.')->group(function () {
     Route::get('/', Learn\DashboardController::class)->name('dashboard');
     Route::get('/progress', Learn\ProgressController::class)->name('progress');
+    Route::get('/welcome', [Learn\ProfileController::class, 'phone'])->name('phone');
+    Route::post('/welcome', [Learn\ProfileController::class, 'savePhone'])->middleware('throttle:10,1')->name('phone.store');
+    Route::get('/profile', [Learn\ProfileController::class, 'edit'])->name('profile.edit');
+    Route::put('/profile', [Learn\ProfileController::class, 'update'])->middleware('throttle:20,1')->name('profile.update');
 
     // Classes, assignments and quizzes from teachers
     Route::get('/classes', [Learn\ClassController::class, 'index'])->name('classes.index');
@@ -173,6 +177,7 @@ Route::middleware(['auth', 'account:student', 'phone.verified', 'password.fresh'
     Route::get('/work/{assignment}/quiz', [Learn\AssignmentController::class, 'take'])->name('assignments.take');
     Route::post('/work/{assignment}/quiz', [Learn\AssignmentController::class, 'submitQuiz'])->middleware('throttle:20,1')->name('assignments.submit-quiz');
     Route::post('/work/{assignment}/quiz/left', [Learn\AssignmentController::class, 'left'])->middleware('throttle:60,1')->name('assignments.left');
+    Route::post('/work/{assignment}/quiz/save', [Learn\AssignmentController::class, 'saveDraft'])->middleware('throttle:120,1')->name('assignments.save');
     Route::post('/work/{assignment}/hand-in', [Learn\AssignmentController::class, 'submitWork'])->middleware('throttle:20,1')->name('assignments.submit-work');
     Route::get('/work/{assignment}/handout', [Learn\AssignmentController::class, 'handout'])->name('assignments.handout');
     Route::get('/work/{assignment}/my-file', [Learn\AssignmentController::class, 'myFile'])->name('assignments.my-file');

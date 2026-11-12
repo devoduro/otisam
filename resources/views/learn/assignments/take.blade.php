@@ -6,7 +6,7 @@
 @section('content')
 <form method="POST" action="{{ route('learn.assignments.submit-quiz', $assignment) }}" id="quiz-form" class="grid gap-6 lg:grid-cols-[1fr_16rem]"
       data-total="{{ $assignment->questions->count() }}" @if ($secondsLeft !== null) data-seconds="{{ $secondsLeft }}" @endif
-      data-left-url="{{ route('learn.assignments.left', $assignment) }}" data-save-key="otisam-quiz-{{ $submission->id }}" @if ($assignment->block_copy) data-block-copy style="-webkit-user-select:none;user-select:none" @endif>
+      data-left-url="{{ route('learn.assignments.left', $assignment) }}" data-save-key="otisam-quiz-{{ $submission->id }}" data-save-url="{{ route('learn.assignments.save', $assignment) }}" @if ($assignment->block_copy) data-block-copy style="-webkit-user-select:none;user-select:none" @endif>
     @csrf
     <div class="order-2 space-y-4 lg:order-1">
         <div class="rounded-xl bg-primary-50 px-4 py-3 text-sm text-primary-800" role="note">
@@ -24,13 +24,13 @@
                 @if ($question->type === 'fill_in')
                     <label class="mt-3 block max-w-md">
                         <span class="mb-1 block text-xs font-semibold text-gray-500">Type your answer</span>
-                        <input type="text" name="answers[{{ $question->ulid }}]" maxlength="{{ \App\Services\Classroom\QuizAnswer::MAX_TYPED }}" autocomplete="off" autocapitalize="off" spellcheck="false" class="block w-full rounded-xl border-[1.5px] border-[#e2e0ea] px-3 py-2.5 text-sm focus:border-primary-600" data-typed>
+                        <input type="text" name="answers[{{ $question->ulid }}]" maxlength="{{ \App\Services\Classroom\QuizAnswer::MAX_TYPED }}" autocomplete="off" autocapitalize="off" spellcheck="false" value="{{ $saved[$question->ulid] ?? '' }}" class="block w-full rounded-xl border-[1.5px] border-[#e2e0ea] px-3 py-2.5 text-sm focus:border-primary-600" data-typed>
                     </label>
                 @else
                     <div class="mt-3 grid gap-2 sm:grid-cols-2">
                         @foreach ($assignment->optionsFor($revision, $submission, $question->ulid) as $option)
                             <label class="flex cursor-pointer items-start gap-3 rounded-xl border-[1.5px] border-[#e2e0ea] px-3 py-2.5 text-sm hover:border-gold-500 has-[:checked]:border-primary-600 has-[:checked]:bg-primary-50">
-                                <input type="radio" name="answers[{{ $question->ulid }}]" value="{{ $option['id'] }}" class="mt-0.5 accent-[#28409e]">
+                                <input type="radio" name="answers[{{ $question->ulid }}]" value="{{ $option['id'] }}" @checked(($saved[$question->ulid] ?? null) === $option['id']) class="mt-0.5 accent-[#28409e]">
                                 <span>@if ($question->type !== 'true_false')<strong class="mr-1">{{ $option['label'] }}.</strong> @endif{{ $option['text'] }}</span>
                             </label>
                         @endforeach
@@ -59,9 +59,12 @@
             </nav>
             <button type="submit" class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold-500 font-bold text-primary-950 shadow-gold hover:bg-gold-400"><i class="fas fa-paper-plane" aria-hidden="true"></i> Submit quiz</button>
             <p class="text-center text-xs text-gray-400">You can submit only once.</p>
+            <button type="button" data-sign-out class="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-[#e2e0ea] bg-white text-sm font-semibold text-gray-700 hover:border-gold-500"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Save and sign out</button>
+            <p class="text-center text-xs text-gray-400">Your answers are saved as you go. Sign in again and choose Continue quiz to carry on.@if ($secondsLeft !== null) The timer keeps running while you are away.@endif</p>
         </div>
     </aside>
 </form>
+<form method="POST" action="{{ route('logout') }}" id="quiz-sign-out" class="hidden">@csrf</form>
 @endsection
 
 @push('scripts')
@@ -80,8 +83,10 @@
     }
     try {
         var saved = JSON.parse(localStorage.getItem(saveKey) || '{}');
+        // The server's copy wins; this browser's copy only fills questions it has no answer for
+        // (a save that did not reach the server before a reload).
         form.querySelectorAll('input[name^="answers["]').forEach(function (input) {
-            if (!(input.name in saved)) { return; }
+            if (!(input.name in saved) || form.querySelector('input[name="' + input.name + '"]:checked') || (input.type !== 'radio' && input.value !== '')) { return; }
             if (input.type === 'radio') { input.checked = input.value === saved[input.name]; } else { input.value = saved[input.name]; }
         });
     } catch (e) {}
@@ -97,8 +102,28 @@
         form.querySelector('[data-answered]').textContent = answered;
         form.querySelector('[data-progress]').style.width = (answered / total * 100) + '%';
     }
-    form.addEventListener('change', function () { refresh(); saveAnswers(); });
-    form.addEventListener('input', function () { refresh(); saveAnswers(); });
+    // Answers also go to the server (a second after the last change), so the student can sign out
+    // or move to another computer and carry on.
+    var serverTimer = null;
+    function saveToServer(beacon) {
+        clearTimeout(serverTimer);
+        serverTimer = null;
+        if (done) { return Promise.resolve(); }
+        var data = new FormData(form);
+        if (beacon === true && navigator.sendBeacon) { navigator.sendBeacon(form.dataset.saveUrl, data); return Promise.resolve(); }
+        return fetch(form.dataset.saveUrl, { method: 'POST', body: data, credentials: 'same-origin', keepalive: true, headers: { 'Accept': 'application/json' } }).catch(function () {});
+    }
+    function changed() { refresh(); saveAnswers(); clearTimeout(serverTimer); serverTimer = setTimeout(saveToServer, 1000); }
+    form.addEventListener('change', changed);
+    form.addEventListener('input', changed);
+    window.addEventListener('pagehide', function () { if (serverTimer) { saveToServer(true); } });
+    form.querySelector('[data-sign-out]').addEventListener('click', function () {
+        asking = true;
+        var sure = confirm('Sign out now? Your answers are saved and you can continue later.' + (form.dataset.seconds ? ' The timer keeps running while you are away.' : ''));
+        asking = false;
+        if (!sure) { return; }
+        saveToServer().then(function () { done = true; document.getElementById('quiz-sign-out').submit(); });
+    });
     refresh(); // Shows answers brought back from an earlier visit.
     // Enter in a typed answer must not submit the whole quiz.
     form.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches('[data-typed]')) { e.preventDefault(); } });
@@ -106,7 +131,11 @@
         if (done) { return; }
         var left = total - (+form.querySelector('[data-answered]').textContent);
         asking = true; // The confirm dialog can blur the window; that is not leaving the page.
-        var sure = form.dataset.timeUp || confirm(left > 0 ? left + ' question(s) not answered. Submit anyway? You cannot change your answers afterwards.' : 'Submit your quiz? You cannot change your answers afterwards.');
+        var timeLeft = form.querySelector('[data-timer]');
+        var message = (timeLeft && !form.dataset.timeUp ? 'Time is not up yet: you still have ' + timeLeft.textContent + ' left. ' : '')
+            + (left > 0 ? left + ' question(s) not answered. ' : '')
+            + 'Are you sure you want to submit now? You cannot change your answers afterwards.';
+        var sure = form.dataset.timeUp || confirm(message);
         asking = false;
         if (!sure) { e.preventDefault(); return; }
         done = true;

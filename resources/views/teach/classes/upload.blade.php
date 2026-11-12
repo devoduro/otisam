@@ -40,7 +40,7 @@
     <aside class="panel space-y-3 p-5 text-sm text-gray-600">
         <h2 class="font-bold text-gray-800">How it works</h2>
         <p>Each student gets a <strong>username</strong> (like <span class="font-mono">ama.owusu482</span>) and a <strong>6-digit PIN</strong>. They sign in on the normal sign-in page.</p>
-        <p><strong>Add their email</strong> to make the account their own for good: they can also sign in with the email, and they choose their own password the first time. If a student already has an account with that email, it is added to the class; no new login is made.</p>
+        <p><strong>Add their email</strong> to make the account their own for good: they can also sign in with the email, and reset a forgotten PIN by email. Students are not asked to change their PIN, so tests start on time; on their first sign-in they are asked for a phone number, which they can skip. If a student already has an account with that email, it is added to the class; no new login is made.</p>
         <p>You will see the logins once, straight after uploading. Print the slips or download the sheet before you leave the page.</p>
         <p>Students are added to the class automatically. Uploading the same names again does not make duplicates.</p>
         <p>If a student forgets their PIN, open the class and press <strong>New PIN</strong> next to their name.</p>
