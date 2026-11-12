@@ -52,6 +52,8 @@ class QuizReport
         usort($students, fn ($a, $b) => [$b['percent'] ?? -1, $a['name']] <=> [$a['percent'] ?? -1, $b['name']]);
 
         $submitted = $submissions->filter->isSubmitted();
+        // Shuffled options carry a different letter for each student, so answers are shown by their text.
+        $letters = ! $quiz->shuffle_options;
         $questions = [];
         foreach ($quiz->questions as $i => $question) {
             $revision = $revisions[$question->pivot->question_revision_id] ?? null;
@@ -62,7 +64,7 @@ class QuizReport
             // Typed answers are grouped ignoring case and spacing, so "Cache" and "cache " count together.
             $wrong = $given->reject(fn ($g) => QuizAnswer::isRight($question->type, $g, $key))
                 ->groupBy(fn ($g) => $question->type === 'fill_in' ? PracticeController::normalise($g) : $g)
-                ->map(fn ($same) => ['text' => QuizAnswer::givenText($question->type, $payload, $same->first()), 'count' => $same->count()])
+                ->map(fn ($same) => ['text' => QuizAnswer::givenText($question->type, $payload, $same->first(), $letters), 'count' => $same->count()])
                 ->sortByDesc('count');
 
             $questions[] = [
@@ -70,7 +72,7 @@ class QuizReport
                 'stem' => (string) $revision?->stem,
                 'type' => $question->type,
                 'correct' => $key['correct'] ?? null,
-                'correct_text' => QuizAnswer::correctText($question->type, $payload, $key),
+                'correct_text' => QuizAnswer::correctText($question->type, $payload, $key, $letters),
                 'answered' => $given->count(),
                 'right' => $right,
                 'percent' => $submitted->count() ? (int) round($right / $submitted->count() * 100) : null,

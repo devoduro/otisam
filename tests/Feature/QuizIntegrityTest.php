@@ -82,7 +82,20 @@ class QuizIntegrityTest extends TestCase
         $this->post(route('learn.assignments.submit-quiz', $quiz), ['answers' => [$question->ulid => 'B']]);
         $this->assertSame(1.0, (float) Submission::latest('id')->first()->score);
 
-        $this->actingAs($this->teacher)->get(route('teach.assignments.show', $quiz))->assertSee('Shuffled')->assertSee('Copying off');
+        $this->actingAs($this->teacher)->get(route('teach.assignments.show', $quiz))->assertSee('Shuffled')->assertSee('Copying off')
+            ->assertSee('the letters below are not the letters students see');
+        $this->actingAs($this->teacher)->get(route('teach.assignments.report', $quiz))->assertOk()
+            ->assertSee('Go over answers by what the option says, not by its letter.');
+    }
+
+    public function test_the_quiz_page_keeps_choices_in_the_browser_until_submitted(): void
+    {
+        $quiz = $this->quiz();
+        $this->student($quiz);
+        $this->get(route('learn.assignments.take', $quiz))->assertOk()
+            ->assertSee('data-save-key="otisam-quiz-'.Submission::firstOrFail()->id.'"', false)
+            // The screen is kept on so working on paper does not count as leaving the page.
+            ->assertSee("navigator.wakeLock.request('screen')", false);
     }
 
     public function test_quiz_options_stay_in_order_by_default_and_students_are_warned_about_leaving(): void

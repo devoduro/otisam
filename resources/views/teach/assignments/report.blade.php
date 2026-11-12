@@ -61,6 +61,9 @@
 <section class="panel mt-6 p-5" aria-labelledby="questions-heading">
     <h2 id="questions-heading" class="font-bold text-gray-800">Questions, hardest first</h2>
     <p class="text-sm text-gray-500">Questions few students got right are worth going over in class.</p>
+    @if ($assignment->shuffle_options)
+        <p class="mt-1 text-sm text-gold-800"><i class="fas fa-shuffle mr-1" aria-hidden="true"></i>The options were shuffled, so each student saw them in a different order with different letters. Go over answers by what the option says, not by its letter.</p>
+    @endif
     <ol class="mt-3 space-y-3">
         @forelse (QuizReport::questionsSortedByDifficulty($report['questions']) as $q)
             <li class="rounded-xl border-[1.5px] border-[#ece9f3] p-3">

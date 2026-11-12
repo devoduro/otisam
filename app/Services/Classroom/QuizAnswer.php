@@ -56,8 +56,12 @@ final class QuizAnswer
         return $given === ($key['correct'] ?? null);
     }
 
-    /** The correct answer as the teacher or student should read it, e.g. "B. Cache", "True" or "71 / 71₈". */
-    public static function correctText(string $type, ?array $payload, ?array $key): ?string
+    /**
+     * The correct answer as the teacher or student should read it, e.g. "B. Cache", "True" or "71 / 71₈".
+     * $letters = false leaves out the option letter: when options are shuffled each student saw a
+     * different letter, so "B" would not match what they had on screen.
+     */
+    public static function correctText(string $type, ?array $payload, ?array $key, bool $letters = true): ?string
     {
         if ($type === 'fill_in') {
             return ($key['accepted'] ?? []) ? implode(' / ', $key['accepted']) : null;
@@ -65,18 +69,18 @@ final class QuizAnswer
         $correct = $key['correct'] ?? null;
         $text = collect($payload['options'] ?? [])->pluck('text', 'id')[$correct] ?? null;
 
-        return $correct === null ? null : ($type === 'true_false' ? $text : $correct.'. '.$text);
+        return $correct === null ? null : ($type === 'true_false' || ! $letters ? $text : $correct.'. '.$text);
     }
 
-    /** A student's answer as text, e.g. "C. Registers", "False" or what they typed. */
-    public static function givenText(string $type, ?array $payload, ?string $given): ?string
+    /** A student's answer as text, e.g. "C. Registers", "False" or what they typed. $letters as for correctText(). */
+    public static function givenText(string $type, ?array $payload, ?string $given, bool $letters = true): ?string
     {
         if ($given === null || $type === 'fill_in') {
             return $given;
         }
         $text = collect($payload['options'] ?? [])->pluck('text', 'id')[$given] ?? '';
 
-        return $type === 'true_false' ? $text : $given.'. '.$text;
+        return $type === 'true_false' || ! $letters ? $text : $given.'. '.$text;
     }
 
     /**

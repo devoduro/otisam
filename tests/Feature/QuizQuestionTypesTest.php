@@ -163,7 +163,8 @@ class QuizQuestionTypesTest extends TestCase
         $rows = collect(app(QuizReport::class)->build($this->quiz->fresh())['questions'])->keyBy('type');
         $this->assertSame([1, 'four', 2, '3 / Three'], [$rows['fill_in']['right'], $rows['fill_in']['common_wrong'], $rows['fill_in']['common_wrong_count'], $rows['fill_in']['correct_text']]);
         $this->assertSame([0, 'False', 4, 'True'], [$rows['true_false']['right'], $rows['true_false']['common_wrong'], $rows['true_false']['common_wrong_count'], $rows['true_false']['correct_text']]);
-        $this->assertSame('B. 4', $rows['mcq']['correct_text']);
+        // The quiz shuffles options, so the answer is shown by its text, not by a letter.
+        $this->assertSame('4', $rows['mcq']['correct_text']);
 
         $this->actingAs($this->teacher)->get(route('teach.assignments.report', $this->quiz))->assertOk()->assertSee('Correct: <strong>3 / Three</strong>', false);
     }

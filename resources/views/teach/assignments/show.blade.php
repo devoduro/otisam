@@ -58,6 +58,9 @@
                         @endunless
                     </div>
                 @endif
+                @if ($assignment->shuffle_options)
+                    <p class="mt-3 text-sm text-gold-800"><i class="fas fa-shuffle mr-1" aria-hidden="true"></i>Options are shuffled for each student, so the letters below are not the letters students see. Go over answers by what the option says.</p>
+                @endif
 
                 <ol class="mt-3 space-y-3">
                     @forelse ($assignment->questions as $question)

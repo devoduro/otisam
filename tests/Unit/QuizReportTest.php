@@ -131,6 +131,17 @@ class QuizReportTest extends TestCase
         $this->assertNull($questions[3]['common_wrong']);
     }
 
+    public function test_shuffled_quiz_shows_answers_by_text_without_letters(): void
+    {
+        // Each student saw the options under different letters, so "B" would mislead.
+        $this->quiz->forceFill(['shuffle_options' => true])->save();
+        $this->sitTheClass();
+        $questions = app(QuizReport::class)->build($this->quiz)['questions'];
+
+        $this->assertSame('right one', $questions[0]['correct_text']);
+        $this->assertSame('wrong two', $questions[1]['common_wrong']);
+    }
+
     public function test_report_with_no_submissions_has_no_averages(): void
     {
         $report = app(QuizReport::class)->build($this->quiz);

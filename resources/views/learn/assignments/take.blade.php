@@ -6,7 +6,7 @@
 @section('content')
 <form method="POST" action="{{ route('learn.assignments.submit-quiz', $assignment) }}" id="quiz-form" class="grid gap-6 lg:grid-cols-[1fr_16rem]"
       data-total="{{ $assignment->questions->count() }}" @if ($secondsLeft !== null) data-seconds="{{ $secondsLeft }}" @endif
-      data-left-url="{{ route('learn.assignments.left', $assignment) }}" @if ($assignment->block_copy) data-block-copy style="-webkit-user-select:none;user-select:none" @endif>
+      data-left-url="{{ route('learn.assignments.left', $assignment) }}" data-save-key="otisam-quiz-{{ $submission->id }}" @if ($assignment->block_copy) data-block-copy style="-webkit-user-select:none;user-select:none" @endif>
     @csrf
     <div class="order-2 space-y-4 lg:order-1">
         <div class="rounded-xl bg-primary-50 px-4 py-3 text-sm text-primary-800" role="note">
@@ -68,6 +68,23 @@
 <script>
 (function () {
     var form = document.getElementById('quiz-form'), total = +form.dataset.total, done = false, asking = false;
+    // Answers are kept in this browser until the quiz is submitted, so a reload, a dropped
+    // connection or reopening the quiz does not lose them (the server only sees them on submit).
+    var saveKey = form.dataset.saveKey;
+    function saveAnswers() {
+        var answers = {};
+        form.querySelectorAll('input[name^="answers["]').forEach(function (input) {
+            if (input.type === 'radio' ? input.checked : input.value !== '') { answers[input.name] = input.value; }
+        });
+        try { localStorage.setItem(saveKey, JSON.stringify(answers)); } catch (e) {}
+    }
+    try {
+        var saved = JSON.parse(localStorage.getItem(saveKey) || '{}');
+        form.querySelectorAll('input[name^="answers["]').forEach(function (input) {
+            if (!(input.name in saved)) { return; }
+            if (input.type === 'radio') { input.checked = input.value === saved[input.name]; } else { input.value = saved[input.name]; }
+        });
+    } catch (e) {}
     function refresh() {
         var answered = 0;
         form.querySelectorAll('[data-question]').forEach(function (fs) {
@@ -80,8 +97,9 @@
         form.querySelector('[data-answered]').textContent = answered;
         form.querySelector('[data-progress]').style.width = (answered / total * 100) + '%';
     }
-    form.addEventListener('change', refresh);
-    form.addEventListener('input', refresh);
+    form.addEventListener('change', function () { refresh(); saveAnswers(); });
+    form.addEventListener('input', function () { refresh(); saveAnswers(); });
+    refresh(); // Shows answers brought back from an earlier visit.
     // Enter in a typed answer must not submit the whole quiz.
     form.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches('[data-typed]')) { e.preventDefault(); } });
     form.addEventListener('submit', function (e) {
@@ -92,6 +110,7 @@
         asking = false;
         if (!sure) { e.preventDefault(); return; }
         done = true;
+        try { localStorage.removeItem(saveKey); } catch (e) {}
     });
     // Leaving the page (another tab, window or app) is reported once per visit away.
     var away = false, warning = form.querySelector('[data-left-warning]'), token = form.querySelector('input[name="_token"]').value;
@@ -111,6 +130,17 @@
         warning.scrollIntoView({ block: 'center' });
     }
     document.addEventListener('visibilitychange', function () { document.hidden ? leave() : back(); });
+
+    // Keep the screen on while the quiz is open: a student working on paper does not touch the
+    // computer, and when the screen saver or lock screen starts it counts as leaving the page.
+    // Needs HTTPS (or localhost); other browsers simply skip it.
+    function keepAwake() {
+        if (done || document.hidden || !('wakeLock' in navigator)) { return; }
+        navigator.wakeLock.request('screen').catch(function () {});
+    }
+    keepAwake();
+    // The browser drops the lock when the page is hidden, so ask again on return.
+    document.addEventListener('visibilitychange', keepAwake);
     window.addEventListener('blur', leave);
     window.addEventListener('focus', back);
 
