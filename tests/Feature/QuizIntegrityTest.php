@@ -88,6 +88,47 @@ class QuizIntegrityTest extends TestCase
             ->assertSee('Go over answers by what the option says, not by its letter.');
     }
 
+    public function test_each_student_gets_the_questions_in_their_own_order(): void
+    {
+        // Six questions "What is n + n?", answer B each time, in the teacher's order 1..6.
+        $maths = Subject::where('slug', 'core-mathematics')->value('id');
+        $this->actingAs($this->teacher)->post(route('teach.classes.store'), ['name' => 'JHS 2 A', 'subject_id' => $maths, 'joining_open' => '1']);
+        $this->post(route('teach.assignments.store', Classroom::firstOrFail()), ['type' => 'quiz', 'title' => 'Quiz 1', 'shuffle_questions' => '1', 'show_answers' => '1'])->assertSessionHasNoErrors();
+        $quiz = Assignment::firstOrFail();
+        $this->assertTrue($quiz->shuffle_questions);
+        foreach (range(1, 6) as $n) {
+            $this->post(route('teach.assignments.questions.store', $quiz), [
+                'subject_id' => $maths, 'stem' => "What is {$n} + {$n}?", 'options' => ['0', (string) ($n * 2), '1', '99'], 'correct' => 'B',
+            ])->assertSessionHas('success');
+        }
+        $this->post(route('teach.assignments.publish', $quiz));
+        $this->get(route('teach.assignments.show', $quiz))->assertSee('Questions shuffled');
+        auth()->logout();
+
+        $stems = fn (string $html) => preg_match_all('/What is (\d) \+ \d\?/', $html, $m) ? implode('', $m[1]) : '';
+        $orders = [];
+        foreach (range(1, 4) as $i) {
+            $student = $this->student($quiz);
+            $order = $stems($this->get(route('learn.assignments.take', $quiz))->assertOk()->getContent());
+            $this->assertEqualsCanonicalizing(str_split('123456'), str_split($order));
+            // Reloading keeps the same order.
+            $this->assertSame($order, $stems($this->get(route('learn.assignments.take', $quiz))->getContent()));
+            $orders[$student->id] = $order;
+        }
+        $this->assertGreaterThan(1, count(array_unique($orders)), 'Students should not all get the same order.');
+
+        // Signing out and in again goes straight back to the unfinished quiz, in the same order.
+        $this->post(route('logout'));
+        $this->post(route('login.attempt'), ['login' => $student->phone, 'password' => 'password'])->assertRedirect(route('learn.assignments.take', $quiz));
+        $this->assertSame(end($orders), $stems($this->get(route('learn.assignments.take', $quiz))->getContent()));
+
+        // Marking follows the question, not its position; the results page uses the student's order.
+        $answers = $quiz->questions()->get()->mapWithKeys(fn ($q) => [$q->ulid => 'B'])->all();
+        $this->post(route('learn.assignments.submit-quiz', $quiz), ['answers' => $answers]);
+        $this->assertSame(6.0, (float) Submission::latest('id')->first()->score);
+        $this->assertSame(end($orders), $stems($this->get(route('learn.assignments.show', $quiz))->getContent()));
+    }
+
     public function test_student_signs_out_mid_quiz_and_carries_on_with_the_saved_answers(): void
     {
         $this->freezeTime();

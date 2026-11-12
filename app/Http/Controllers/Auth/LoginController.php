@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\Classroom\Assignment;
+use App\Models\Classroom\Submission;
 use App\Models\LoginEvent;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -89,7 +91,22 @@ class LoginController extends Controller
             return redirect()->route('learn.phone');
         }
 
+        // A student who signed out (or was cut off) in the middle of a quiz goes straight back to it,
+        // with their saved answers, the same question order and the timer still running.
+        if ($user->isStudent() && ($quiz = $this->unfinishedQuiz($user))) {
+            return redirect()->route('learn.assignments.take', $quiz);
+        }
+
         return redirect()->intended(route($user->homeRoute()));
+    }
+
+    /** The open quiz this student started and has not submitted, if any (the most recent one). */
+    private function unfinishedQuiz(User $user): ?Assignment
+    {
+        return Submission::where('student_id', $user->id)->whereNotNull('started_at')->whereNull('submitted_at')
+            ->whereHas('assignment', fn ($q) => $q->where('type', 'quiz')->where('status', 'published')
+                ->whereHas('classroom.students', fn ($s) => $s->whereKey($user->id)))
+            ->with('assignment')->latest('started_at')->first()?->assignment;
     }
 
     private static function isUsername(string $identifier): bool

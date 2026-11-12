@@ -30,7 +30,7 @@
                 @if ($assignment->isQuiz())
                     <div><dt class="text-gray-500">Time limit</dt><dd class="font-semibold text-gray-800">{{ $assignment->time_limit_minutes ? $assignment->time_limit_minutes.' min' : 'None' }}</dd></div>
                     <div><dt class="text-gray-500">Questions</dt><dd class="font-semibold text-gray-800">{{ $assignment->questions->count() }} ({{ (float) $assignment->totalMarks() }} marks)</dd></div>
-                    <div><dt class="text-gray-500">Options</dt><dd class="font-semibold text-gray-800">{{ $assignment->shuffle_options ? 'Shuffled' : 'Fixed order' }} · {{ $assignment->block_copy ? 'Copying off' : 'Copying allowed' }}</dd></div>
+                    <div><dt class="text-gray-500">Options</dt><dd class="font-semibold text-gray-800">{{ $assignment->shuffle_options ? 'Shuffled' : 'Fixed order' }} · {{ $assignment->shuffle_questions ? 'Questions shuffled' : 'Questions in order' }} · {{ $assignment->block_copy ? 'Copying off' : 'Copying allowed' }}</dd></div>
                 @else
                     <div><dt class="text-gray-500">Total marks</dt><dd class="font-semibold text-gray-800">{{ $assignment->max_marks !== null ? (float) $assignment->max_marks : 'Not set' }}</dd></div>
                 @endif

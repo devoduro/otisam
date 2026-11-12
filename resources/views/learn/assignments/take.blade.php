@@ -4,6 +4,7 @@
 @section('subtitle', 'Quiz · '.$assignment->classroom->name)
 
 @section('content')
+@php $paper = $assignment->questionsFor($submission); @endphp
 <form method="POST" action="{{ route('learn.assignments.submit-quiz', $assignment) }}" id="quiz-form" class="grid gap-6 lg:grid-cols-[1fr_16rem]"
       data-total="{{ $assignment->questions->count() }}" @if ($secondsLeft !== null) data-seconds="{{ $secondsLeft }}" @endif
       data-left-url="{{ route('learn.assignments.left', $assignment) }}" data-save-key="otisam-quiz-{{ $submission->id }}" data-save-url="{{ route('learn.assignments.save', $assignment) }}" @if ($assignment->block_copy) data-block-copy style="-webkit-user-select:none;user-select:none" @endif>
@@ -16,7 +17,7 @@
         <div class="hidden rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white" role="alert" data-left-warning>
             You left the quiz page. This has been recorded for your teacher. Stay on this page until you submit.
         </div>
-        @foreach ($assignment->questions as $question)
+        @foreach ($paper as $question)
             @php $revision = $revisions[$question->pivot->question_revision_id] ?? null; @endphp
             <fieldset id="q{{ $loop->iteration }}" class="panel scroll-mt-24 p-5" data-question="{{ $loop->iteration }}">
                 <legend class="sr-only">Question {{ $loop->iteration }}</legend>
@@ -53,7 +54,7 @@
                 <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-gray-100"><div class="h-full w-0 rounded-full bg-gold-500 transition-all" data-progress></div></div>
             </div>
             <nav aria-label="Jump to question" class="grid grid-cols-5 gap-1.5">
-                @foreach ($assignment->questions as $question)
+                @foreach ($paper as $question)
                     <a href="#q{{ $loop->iteration }}" data-nav="{{ $loop->iteration }}" class="flex h-9 items-center justify-center rounded-lg bg-gray-100 text-sm font-semibold text-gray-600 no-underline">{{ $loop->iteration }}</a>
                 @endforeach
             </nav>

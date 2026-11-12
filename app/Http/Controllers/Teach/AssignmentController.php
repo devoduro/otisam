@@ -465,11 +465,13 @@ class AssignmentController extends Controller
             'max_marks' => ['nullable', 'numeric', 'min:1', 'max:1000'],
             'show_answers' => ['nullable', 'boolean'],
             'shuffle_options' => ['nullable', 'boolean'],
+            'shuffle_questions' => ['nullable', 'boolean'],
             'block_copy' => ['nullable', 'boolean'],
             'handout' => ['nullable', 'file', 'max:'.(config('platform.library.max_upload_mb') * 1024)],
         ]);
         $data['show_answers'] = $request->boolean('show_answers');
         $data['shuffle_options'] = $request->boolean('shuffle_options');
+        $data['shuffle_questions'] = $request->boolean('shuffle_questions');
         $data['block_copy'] = $request->boolean('block_copy');
         unset($data['handout']);
 

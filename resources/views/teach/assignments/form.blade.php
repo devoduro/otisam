@@ -47,6 +47,12 @@
                 <span class="block font-normal text-gray-500">Students sitting together see A, B, C, D in a different order, so they cannot share letters.</span></span>
         </label>
         <label class="flex items-start gap-3 text-sm font-semibold text-gray-700">
+            <input type="hidden" name="shuffle_questions" value="0">
+            <input type="checkbox" name="shuffle_questions" value="1" class="mt-0.5 h-4 w-4 accent-[#28409e]" @checked(old('shuffle_questions', $assignment->shuffle_questions))>
+            <span>Shuffle the order of the questions for each student
+                <span class="block font-normal text-gray-500">One student's question 1 can be another's question 17, so they cannot share answers by number. Each student keeps the same order if they reload or sign in again.</span></span>
+        </label>
+        <label class="flex items-start gap-3 text-sm font-semibold text-gray-700">
             <input type="hidden" name="block_copy" value="0">
             <input type="checkbox" name="block_copy" value="1" class="mt-0.5 h-4 w-4 accent-[#28409e]" @checked(old('block_copy', $assignment->block_copy))>
             <span>Stop students copying the questions

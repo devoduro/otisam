@@ -51,7 +51,7 @@
 
                 @if ($review && $assignment->show_answers)
                     <ol class="space-y-3">
-                        @foreach ($assignment->questions as $question)
+                        @foreach ($assignment->questionsFor($submission) as $question)
                             @php
                                 $revision = $review['revisions'][$question->pivot->question_revision_id] ?? null;
                                 $key = $review['keys'][$question->pivot->question_revision_id] ?? null;

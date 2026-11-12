@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 
 /** Work a teacher sets for a class: a written assignment or an auto-marked quiz. */
 class Assignment extends Model
@@ -22,7 +23,7 @@ class Assignment extends Model
 
     public const STATUSES = ['draft' => 'Draft', 'published' => 'Published', 'closed' => 'Closed'];
 
-    protected $fillable = ['type', 'title', 'instructions', 'due_at', 'time_limit_minutes', 'max_marks', 'show_answers', 'shuffle_options', 'block_copy'];
+    protected $fillable = ['type', 'title', 'instructions', 'due_at', 'time_limit_minutes', 'max_marks', 'show_answers', 'shuffle_options', 'shuffle_questions', 'block_copy'];
 
     protected function casts(): array
     {
@@ -31,6 +32,7 @@ class Assignment extends Model
             'published_at' => 'datetime',
             'show_answers' => 'boolean',
             'shuffle_options' => 'boolean',
+            'shuffle_questions' => 'boolean',
             'block_copy' => 'boolean',
             'max_marks' => 'decimal:2',
             'time_limit_minutes' => 'integer',
@@ -91,6 +93,25 @@ class Assignment extends Model
     public function isOverdue(): bool
     {
         return $this->due_at !== null && $this->due_at->isPast();
+    }
+
+    /**
+     * The questions in the order this student sees them: the teacher's order, or the student's own
+     * order when the quiz shuffles questions. Fixed per submission, so reloading or signing in
+     * again keeps the same order, and the results page matches what the student saw.
+     */
+    public function questionsFor(Submission $submission): Collection
+    {
+        $questions = $this->questions->values();
+        if (! $this->shuffle_questions || $questions->count() < 2) {
+            return $questions;
+        }
+        $order = $questions->all();
+        mt_srand(crc32('questions:'.$submission->id));
+        shuffle($order);
+        mt_srand();
+
+        return collect($order);
     }
 
     /**
