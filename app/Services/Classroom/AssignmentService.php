@@ -3,6 +3,7 @@
 namespace App\Services\Classroom;
 
 use App\Models\Classroom\Assignment;
+use App\Models\Classroom\Classroom;
 use App\Models\Classroom\Submission;
 use App\Models\Curriculum\ClassLevel;
 use App\Models\Curriculum\CurriculumNode;
@@ -30,16 +31,17 @@ class AssignmentService
     public const MAX_QUIZ_QUESTIONS = 50;
 
     /**
-     * Bank questions a quiz can use: published practice multiple-choice questions of a subject,
-     * optionally narrowed to a class year, a topic (with its subtopics), a difficulty range and
-     * words in the question. A question tagged to no year counts for every year of its level.
+     * Bank questions a quiz can use: published practice questions of a subject that the computer
+     * can mark (multiple choice, true/false, fill in the blank), optionally narrowed to a class
+     * year, a topic (with its subtopics), a difficulty range, words in the question and one type.
+     * A question tagged to no year counts for every year of its level.
      */
-    public function bankQuestions(Subject $subject, ?array $difficulty = null, ?CurriculumNode $topic = null, ?string $search = null, ?ClassLevel $year = null): Builder
+    public function bankQuestions(Subject $subject, ?array $difficulty = null, ?CurriculumNode $topic = null, ?string $search = null, ?ClassLevel $year = null, ?string $type = null): Builder
     {
         return Question::where('status', 'published')
             ->when($year, fn ($q) => $q->where(fn ($w) => $w->whereNull('class_level_id')->orWhere('class_level_id', $year->id)))
             ->where('confidentiality', 'practice')
-            ->where('type', 'mcq')
+            ->when($type !== null && isset(QuizAnswer::TYPES[$type]), fn ($q) => $q->where('type', $type), fn ($q) => $q->whereIn('type', array_keys(QuizAnswer::TYPES)))
             ->where('subject_id', $subject->id)
             ->whereNotNull('current_revision_id')
             ->when($difficulty, fn ($q) => $q->whereBetween('difficulty', $difficulty))
@@ -78,7 +80,7 @@ class AssignmentService
         }
 
         $usable = Question::whereIn('id', $wanted)->where('status', 'published')->where('confidentiality', 'practice')
-            ->where('type', 'mcq')->whereNotNull('current_revision_id')->get()->keyBy('id');
+            ->whereIn('type', array_keys(QuizAnswer::TYPES))->whereNotNull('current_revision_id')->get()->keyBy('id');
         $questions = collect($wanted)->map(fn ($id) => $usable[$id] ?? null)->filter()->values();
 
         $this->attach($quiz, $questions);
@@ -96,7 +98,7 @@ class AssignmentService
     }
 
     /**
-     * Topics of a subject that have multiple-choice questions a quiz can use, with how many.
+     * Topics of a subject that have questions a quiz can use, with how many.
      *
      * @return Collection<int, array{id: int, title: string, year: ?string, count: int}>
      */
@@ -106,7 +108,7 @@ class AssignmentService
             ->join('questions', 'questions.id', '=', 'curriculum_node_question.question_id')
             ->when($year, fn ($q) => $q->where(fn ($w) => $w->whereNull('questions.class_level_id')->orWhere('questions.class_level_id', $year->id)))
             ->where('questions.subject_id', $subject->id)->where('questions.status', 'published')
-            ->where('questions.confidentiality', 'practice')->where('questions.type', 'mcq')
+            ->where('questions.confidentiality', 'practice')->whereIn('questions.type', array_keys(QuizAnswer::TYPES))
             ->whereNotNull('questions.current_revision_id')->whereNull('questions.deleted_at')
             ->groupBy('curriculum_node_question.curriculum_node_id')
             ->selectRaw('curriculum_node_question.curriculum_node_id as id, count(*) as total')
@@ -118,16 +120,20 @@ class AssignmentService
             ->map(fn ($n) => ['id' => $n->id, 'title' => $n->title, 'year' => $n->classLevel?->name, 'count' => (int) $counts[$n->id]]);
     }
 
-    /** A four-option question the teacher writes for their own quiz. */
-    public function addOwnQuestion(Assignment $quiz, User $teacher, Subject $subject, string $stem, array $options, string $correct, ?string $explanation): Question
+    /**
+     * A question the teacher writes for their own quiz. For multiple choice, $options are the four
+     * options and $correct the right letter; for true/false, $correct is A (True) or B (False); for
+     * fill in the blank, $options are the accepted answers.
+     */
+    public function addOwnQuestion(Assignment $quiz, User $teacher, Subject $subject, string $stem, array $options, string $correct, ?string $explanation, string $type = 'mcq'): Question
     {
         $this->assertEditableQuiz($quiz);
         if ($quiz->questions()->count() >= self::MAX_QUIZ_QUESTIONS) {
             throw ValidationException::withMessages(['stem' => 'A quiz can have at most '.self::MAX_QUIZ_QUESTIONS.' questions.']);
         }
 
-        return DB::transaction(function () use ($quiz, $teacher, $subject, $stem, $options, $correct, $explanation) {
-            $question = $this->newTeacherQuestion($teacher, $subject, $quiz->classroom->class_level_id, 3, $stem, $options, $correct, $explanation, 'Written by '.$teacher->name.' for a class quiz');
+        return DB::transaction(function () use ($quiz, $teacher, $subject, $stem, $options, $correct, $explanation, $type) {
+            $question = $this->newTeacherQuestion($teacher, $subject, $quiz->classroom->class_level_id, 3, $stem, $options, $correct, $explanation, 'Written by '.$teacher->name.' for a class quiz', $type);
             $quiz->questions()->attach($question->id, ['question_revision_id' => $question->current_revision_id, 'sort' => (int) $quiz->questions()->max('sort') + 1, 'marks' => 1]);
 
             return $question;
@@ -141,6 +147,7 @@ class AssignmentService
      * teacher's own copy into the quiz in the same place; the bank keeps the original. A teacher's
      * own question gets a new revision, which only this quiz switches to: other quizzes that use it
      * keep the version they were built with. Changing only the marks changes nothing else.
+     * The question keeps its type; $options and $correct mean what they mean for addOwnQuestion().
      *
      * @param  list<string>  $options
      */
@@ -155,12 +162,12 @@ class AssignmentService
         $revision = QuestionRevision::findOrFail($pivot->question_revision_id);
         $key = QuestionKey::where('question_revision_id', $revision->id)->value('key');
 
-        $choices = self::choices($options);
+        [$payload, $newKey] = QuizAnswer::content($question->type, $options, $correct);
         $explanation = $explanation !== null && trim($explanation) !== '' ? trim($explanation) : null;
-        $unchanged = trim($stem) === $revision->stem && $choices === ($revision->payload['options'] ?? null)
-            && $correct === ($key['correct'] ?? null) && $explanation === $revision->explanation;
+        $unchanged = trim($stem) === $revision->stem && $payload == array_intersect_key((array) $revision->payload, $payload)
+            && $newKey == array_intersect_key((array) $key, $newKey) && $explanation === $revision->explanation;
 
-        return DB::transaction(function () use ($quiz, $question, $teacher, $stem, $options, $correct, $explanation, $marks, $pivot, $choices, $unchanged) {
+        return DB::transaction(function () use ($quiz, $question, $teacher, $stem, $options, $correct, $explanation, $marks, $pivot, $payload, $newKey, $unchanged) {
             if ($unchanged) {
                 $quiz->questions()->updateExistingPivot($question->id, ['marks' => $marks]);
 
@@ -173,18 +180,18 @@ class AssignmentService
                     'question_id' => $question->id,
                     'revision_no' => (int) $question->revisions()->max('revision_no') + 1,
                     'stem' => trim($stem),
-                    'payload' => ['options' => $choices],
+                    'payload' => $payload,
                     'explanation' => $explanation,
                     'created_by' => $teacher->id,
                 ])->save();
-                (new QuestionKey)->forceFill(['question_revision_id' => $revision->id, 'key' => ['correct' => $correct]])->save();
+                (new QuestionKey)->forceFill(['question_revision_id' => $revision->id, 'key' => $newKey])->save();
                 $question->forceFill(['current_revision_id' => $revision->id, 'stem_hash' => DemoQuestionSeeder::stemHash($stem)])->save();
                 $quiz->questions()->updateExistingPivot($question->id, ['question_revision_id' => $revision->id, 'marks' => $marks]);
 
                 return $question;
             }
 
-            $copy = $this->newTeacherQuestion($teacher, Subject::findOrFail($question->subject_id), $question->class_level_id ?? $quiz->classroom->class_level_id, (int) $question->difficulty, $stem, $options, $correct, $explanation, 'Edited by '.$teacher->name.' from a question bank question');
+            $copy = $this->newTeacherQuestion($teacher, Subject::findOrFail($question->subject_id), $question->class_level_id ?? $quiz->classroom->class_level_id, (int) $question->difficulty, $stem, $options, $correct, $explanation, 'Edited by '.$teacher->name.' from a question bank question', $question->type);
             $quiz->questions()->detach($question->id);
             $quiz->questions()->attach($copy->id, ['question_revision_id' => $copy->current_revision_id, 'sort' => $pivot->sort, 'marks' => $marks]);
 
@@ -193,11 +200,12 @@ class AssignmentService
     }
 
     /** @param  list<string>  $options */
-    private function newTeacherQuestion(User $teacher, Subject $subject, ?int $classLevelId, int $difficulty, string $stem, array $options, string $correct, ?string $explanation, string $source): Question
+    private function newTeacherQuestion(User $teacher, Subject $subject, ?int $classLevelId, int $difficulty, string $stem, array $options, string $correct, ?string $explanation, string $source, string $type = 'mcq'): Question
     {
+        [$payload, $key] = QuizAnswer::content($type, $options, $correct);
         $question = new Question;
         $question->forceFill([
-            'type' => 'mcq',
+            'type' => $type,
             'education_level_id' => $subject->education_level_id,
             'subject_id' => $subject->id,
             'class_level_id' => $classLevelId,
@@ -217,35 +225,78 @@ class AssignmentService
             'question_id' => $question->id,
             'revision_no' => 1,
             'stem' => trim($stem),
-            'payload' => ['options' => self::choices($options)],
+            'payload' => $payload,
             'explanation' => $explanation !== null && trim($explanation) !== '' ? trim($explanation) : null,
             'created_by' => $teacher->id,
         ])->save();
 
-        (new QuestionKey)->forceFill(['question_revision_id' => $revision->id, 'key' => ['correct' => $correct]])->save();
+        (new QuestionKey)->forceFill(['question_revision_id' => $revision->id, 'key' => $key])->save();
         $question->forceFill(['current_revision_id' => $revision->id])->save();
 
         return $question;
-    }
-
-    /**
-     * @param  list<string>  $options
-     * @return list<array{id: string, text: string}>
-     */
-    private static function choices(array $options): array
-    {
-        $choices = [];
-        foreach (array_values($options) as $i => $text) {
-            $choices[] = ['id' => ['A', 'B', 'C', 'D', 'E'][$i], 'text' => trim($text)];
-        }
-
-        return $choices;
     }
 
     public function removeQuestion(Assignment $quiz, Question $question): void
     {
         $this->assertEditableQuiz($quiz);
         $quiz->questions()->detach($question->id);
+    }
+
+    /**
+     * A draft copy of an assignment or quiz in another of the teacher's classes: same settings,
+     * handout and questions (pinned to the same revisions, order and marks), but no due date and
+     * no submissions. Editing a question in one copy never changes the other.
+     */
+    public function copyTo(Assignment $source, Classroom $target, PrivateFiles $files): Assignment
+    {
+        return DB::transaction(function () use ($source, $target, $files) {
+            $copy = $source->replicate(['ulid', 'classroom_id', 'status', 'published_at', 'due_at', 'file_path', 'file_name', 'file_mime', 'file_size', 'created_at', 'updated_at', 'deleted_at']);
+            $copy->classroom_id = $target->id;
+            if ($target->id === $source->classroom_id) {
+                $copy->title = mb_substr($source->title, 0, 143).' (copy)';
+            }
+            $copy->teacher_id = $target->teacher_id;
+            $copy->status = 'draft';
+            if ($source->file_path && ($path = $files->duplicate($source->file_path, 'classrooms/handouts'))) {
+                $copy->forceFill(['file_path' => $path, 'file_name' => $source->file_name, 'file_mime' => $source->file_mime, 'file_size' => $source->file_size]);
+            }
+            $copy->save();
+
+            $copy->questions()->attach($source->questions()->get()->mapWithKeys(fn ($q) => [$q->id => [
+                'question_revision_id' => $q->pivot->question_revision_id,
+                'sort' => $q->pivot->sort,
+                'marks' => $q->pivot->marks,
+            ]])->all());
+
+            return $copy;
+        });
+    }
+
+    /**
+     * Adds the questions of another of the teacher's quizzes to this one, in their order and with
+     * their marks, pinned to the same versions. Questions already in this quiz are skipped.
+     * Returns how many were added.
+     */
+    public function addFromQuiz(Assignment $quiz, Assignment $source): int
+    {
+        $this->assertEditableQuiz($quiz);
+        $existing = $quiz->questions()->pluck('questions.id')->all();
+        $questions = $source->questions()->get()->reject(fn ($q) => in_array($q->id, $existing, true))->values();
+        if ($questions->isEmpty()) {
+            return 0;
+        }
+        if (count($existing) + $questions->count() > self::MAX_QUIZ_QUESTIONS) {
+            throw ValidationException::withMessages(['source_id' => 'A quiz can have at most '.self::MAX_QUIZ_QUESTIONS.' questions. That quiz would add '.$questions->count().' to the '.count($existing).' here.']);
+        }
+
+        DB::transaction(function () use ($quiz, $questions) {
+            $sort = (int) $quiz->questions()->max('sort');
+            foreach ($questions as $question) {
+                $quiz->questions()->attach($question->id, ['question_revision_id' => $question->pivot->question_revision_id, 'sort' => ++$sort, 'marks' => $question->pivot->marks]);
+            }
+        });
+
+        return $questions->count();
     }
 
     public function publish(Assignment $assignment): void
@@ -277,7 +328,7 @@ class AssignmentService
         return max(0, $quiz->time_limit_minutes * 60 - (int) $submission->started_at->diffInSeconds(now()));
     }
 
-    /** @param array<string, string|null> $answers question ulid => option id */
+    /** @param array<string, string|null> $answers question ulid => option id, or the typed answer for fill in the blank */
     public function submitQuiz(Assignment $quiz, Submission $submission, array $answers): Submission
     {
         if ($submission->isSubmitted()) {
@@ -290,10 +341,9 @@ class AssignmentService
         $score = 0.0;
         $kept = [];
         foreach ($questions as $question) {
-            $given = $answers[$question->ulid] ?? null;
-            $given = is_string($given) && preg_match('/^[A-E]$/', $given) ? $given : null;
+            $given = QuizAnswer::clean($question->type, $answers[$question->ulid] ?? null);
             $kept[$question->ulid] = $given;
-            if ($given !== null && $given === ($keys[$question->pivot->question_revision_id]['correct'] ?? null)) {
+            if (QuizAnswer::isRight($question->type, $given, $keys[$question->pivot->question_revision_id] ?? null)) {
                 $score += (float) $question->pivot->marks;
             }
         }

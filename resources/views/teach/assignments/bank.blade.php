@@ -50,7 +50,14 @@
             @foreach (['easy', 'medium', 'hard'] as $d)<option value="{{ $d }}" @selected(($filters['difficulty'] ?? '') === $d)>{{ ucfirst($d) }}</option>@endforeach
         </select>
     </div>
-    <div class="sm:col-span-2">
+    <div>
+        <label for="type" class="mb-1 block text-xs font-bold text-primary-800">Question type</label>
+        <select id="type" name="type" class="{{ $control }}">
+            <option value="">All types</option>
+            @foreach (\App\Services\Classroom\QuizAnswer::TYPES as $value => $label)<option value="{{ $value }}" @selected(($filters['type'] ?? '') === $value)>{{ $label }}</option>@endforeach
+        </select>
+    </div>
+    <div>
         <label for="q" class="mb-1 block text-xs font-bold text-primary-800">Words in the question</label>
         <input id="q" name="q" value="{{ $filters['q'] ?? '' }}" maxlength="100" class="{{ $control }}" placeholder="e.g. fraction, photosynthesis">
     </div>
@@ -90,12 +97,8 @@
                         @endif
                         <span class="min-w-0 flex-1">
                             <span class="block text-sm font-semibold text-gray-800">{{ $revision?->stem }}</span>
-                            <span class="mt-2 grid gap-1 text-sm sm:grid-cols-2">
-                                @foreach ($revision?->payload['options'] ?? [] as $o)
-                                    <span class="{{ $o['id'] === $correct ? 'font-semibold text-green-700' : 'text-gray-600' }}">{{ $o['id'] }}. {{ $o['text'] }}@if ($o['id'] === $correct) <i class="fas fa-check" aria-label="correct"></i>@endif</span>
-                                @endforeach
-                            </span>
-                            <span class="mt-1 block text-xs text-gray-400">{{ ['', 'Easy', 'Easy', 'Medium', 'Hard', 'Hard'][$question->difficulty] ?? '' }} · {{ $question->classLevel?->name ?? 'Any year' }}</span>
+                            @include('teach.assignments.partials.answer-key', ['type' => $question->type, 'payload' => $revision?->payload, 'key' => $keys[$question->current_revision_id] ?? []])
+                            <span class="mt-1 block text-xs text-gray-400">{{ \App\Services\Classroom\QuizAnswer::TYPES[$question->type] ?? '' }} · {{ ['', 'Easy', 'Easy', 'Medium', 'Hard', 'Hard'][$question->difficulty] ?? '' }} · {{ $question->classLevel?->name ?? 'Any year' }}</span>
                         </span>
                     </label>
                 </li>

@@ -7,6 +7,7 @@
     @unless ($classroom->isArchived())
         <x-button :href="route('teach.assignments.create', [$classroom, 'type' => 'assignment'])" icon="fa-file-pen">New assignment</x-button>
         <x-button variant="accent" :href="route('teach.assignments.create', [$classroom, 'type' => 'quiz'])" icon="fa-list-check">New quiz</x-button>
+        <x-button variant="outline" :href="route('teach.assignments.reuse', $classroom)" icon="fa-clone">Reuse from another class</x-button>
     @endunless
     @unless ($classroom->isArchived())
         <x-button variant="outline" :href="route('teach.class-list.create', ['class' => $classroom->ulid])" icon="fa-file-arrow-up">Upload class list</x-button>
@@ -31,7 +32,7 @@
                     </span>
                 </a>
             @empty
-                <p class="mt-2 text-sm text-gray-500">Nothing set yet. Use <strong>New assignment</strong> or <strong>New quiz</strong> above.</p>
+                <p class="mt-2 text-sm text-gray-500">Nothing set yet. Use <strong>New assignment</strong> or <strong>New quiz</strong> above, or <a href="{{ route('teach.assignments.reuse', $classroom) }}">reuse one from another class</a>.</p>
             @endforelse
         </section>
 

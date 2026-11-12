@@ -86,7 +86,7 @@ class AssignmentController extends Controller
         $this->authorizeStudent($request, $assignment);
         abort_unless($assignment->isQuiz(), 404);
         $submission = Submission::where('assignment_id', $assignment->id)->where('student_id', $request->user()->id)->firstOrFail();
-        $answers = $request->validate(['answers' => ['array'], 'answers.*' => ['nullable', 'string', 'max:2']])['answers'] ?? [];
+        $answers = $request->validate(['answers' => ['array'], 'answers.*' => ['nullable', 'string', 'max:500']])['answers'] ?? [];
 
         $submission = $this->service->submitQuiz($assignment, $submission, $answers);
 

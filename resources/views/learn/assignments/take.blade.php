@@ -21,14 +21,21 @@
             <fieldset id="q{{ $loop->iteration }}" class="panel scroll-mt-24 p-5" data-question="{{ $loop->iteration }}">
                 <legend class="sr-only">Question {{ $loop->iteration }}</legend>
                 <p class="font-semibold text-gray-800"><span class="mr-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-primary-50 text-sm font-bold text-primary-700">{{ $loop->iteration }}</span>{{ $revision?->stem }}</p>
-                <div class="mt-3 grid gap-2 sm:grid-cols-2">
-                    @foreach ($assignment->optionsFor($revision, $submission, $question->ulid) as $option)
-                        <label class="flex cursor-pointer items-start gap-3 rounded-xl border-[1.5px] border-[#e2e0ea] px-3 py-2.5 text-sm hover:border-gold-500 has-[:checked]:border-primary-600 has-[:checked]:bg-primary-50">
-                            <input type="radio" name="answers[{{ $question->ulid }}]" value="{{ $option['id'] }}" class="mt-0.5 accent-[#28409e]">
-                            <span><strong class="mr-1">{{ $option['label'] }}.</strong> {{ $option['text'] }}</span>
-                        </label>
-                    @endforeach
-                </div>
+                @if ($question->type === 'fill_in')
+                    <label class="mt-3 block max-w-md">
+                        <span class="mb-1 block text-xs font-semibold text-gray-500">Type your answer</span>
+                        <input type="text" name="answers[{{ $question->ulid }}]" maxlength="{{ \App\Services\Classroom\QuizAnswer::MAX_TYPED }}" autocomplete="off" autocapitalize="off" spellcheck="false" class="block w-full rounded-xl border-[1.5px] border-[#e2e0ea] px-3 py-2.5 text-sm focus:border-primary-600" data-typed>
+                    </label>
+                @else
+                    <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                        @foreach ($assignment->optionsFor($revision, $submission, $question->ulid) as $option)
+                            <label class="flex cursor-pointer items-start gap-3 rounded-xl border-[1.5px] border-[#e2e0ea] px-3 py-2.5 text-sm hover:border-gold-500 has-[:checked]:border-primary-600 has-[:checked]:bg-primary-50">
+                                <input type="radio" name="answers[{{ $question->ulid }}]" value="{{ $option['id'] }}" class="mt-0.5 accent-[#28409e]">
+                                <span>@if ($question->type !== 'true_false')<strong class="mr-1">{{ $option['label'] }}.</strong> @endif{{ $option['text'] }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                @endif
             </fieldset>
         @endforeach
     </div>
@@ -64,7 +71,8 @@
     function refresh() {
         var answered = 0;
         form.querySelectorAll('[data-question]').forEach(function (fs) {
-            var ok = !!fs.querySelector('input:checked');
+            var typed = fs.querySelector('[data-typed]');
+            var ok = typed ? typed.value.trim() !== '' : !!fs.querySelector('input:checked');
             if (ok) { answered++; }
             var nav = form.querySelector('[data-nav="' + fs.dataset.question + '"]');
             nav.classList.toggle('bg-primary-600', ok); nav.classList.toggle('text-white', ok); nav.classList.toggle('bg-gray-100', !ok);
@@ -73,9 +81,12 @@
         form.querySelector('[data-progress]').style.width = (answered / total * 100) + '%';
     }
     form.addEventListener('change', refresh);
+    form.addEventListener('input', refresh);
+    // Enter in a typed answer must not submit the whole quiz.
+    form.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches('[data-typed]')) { e.preventDefault(); } });
     form.addEventListener('submit', function (e) {
         if (done) { return; }
-        var left = total - form.querySelectorAll('input:checked').length;
+        var left = total - (+form.querySelector('[data-answered]').textContent);
         asking = true; // The confirm dialog can blur the window; that is not leaving the page.
         var sure = form.dataset.timeUp || confirm(left > 0 ? left + ' question(s) not answered. Submit anyway? You cannot change your answers afterwards.' : 'Submit your quiz? You cannot change your answers afterwards.');
         asking = false;

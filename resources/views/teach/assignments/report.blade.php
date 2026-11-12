@@ -70,7 +70,7 @@
                         <span class="rounded-full px-2 py-0.5 text-xs font-bold {{ $q['percent'] >= 70 ? 'bg-green-100 text-green-800' : ($q['percent'] >= 40 ? 'bg-gold-100 text-gold-800' : 'bg-red-100 text-red-700') }}">{{ $q['percent'] }}% right</span>
                     @endif
                 </div>
-                <p class="mt-1 text-sm text-gray-600">Correct: <strong>{{ $q['correct'] }}. {{ $q['correct_text'] }}</strong> · {{ $q['right'] }} of {{ $sum['submitted'] }} right @if ($q['answered'] < $sum['submitted']) · {{ $sum['submitted'] - $q['answered'] }} left it blank @endif</p>
+                <p class="mt-1 text-sm text-gray-600">Correct: <strong>{{ $q['correct_text'] }}</strong> · {{ $q['right'] }} of {{ $sum['submitted'] }} right @if ($q['answered'] < $sum['submitted']) · {{ $sum['submitted'] - $q['answered'] }} left it blank @endif</p>
                 @if ($q['common_wrong'])<p class="text-sm text-red-700">Most common wrong answer: {{ $q['common_wrong'] }} ({{ $q['common_wrong_count'] }})</p>@endif
             </li>
         @empty

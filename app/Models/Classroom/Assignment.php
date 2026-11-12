@@ -97,13 +97,14 @@ class Assignment extends Model
      * A question's options in the order this student sees them, each with the letter shown on
      * screen ('label'). The submitted value stays the option's own id, so marking is unchanged.
      * Shuffled per student and question with a fixed seed, so reloading keeps the same order.
+     * Two options (true/false) always stay True then False.
      *
      * @return array<int, array{id: string, text: string, label: string}>
      */
     public function optionsFor(?QuestionRevision $revision, Submission $submission, string $questionUlid): array
     {
         $options = array_values($revision?->payload['options'] ?? []);
-        if ($this->shuffle_options && count($options) > 1) {
+        if ($this->shuffle_options && count($options) > 2) {
             mt_srand(crc32($submission->id.':'.$questionUlid));
             shuffle($options);
             mt_srand();

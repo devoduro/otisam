@@ -16,6 +16,7 @@ use App\Models\QuestionBank\QuestionRevision;
 use App\Services\Audit;
 use App\Services\Classroom\AssignmentService;
 use App\Services\Classroom\PrivateFiles;
+use App\Services\Classroom\QuizAnswer;
 use App\Services\Classroom\QuizReport;
 use App\Services\Notifications\Notifier;
 use Illuminate\Http\JsonResponse;
@@ -70,6 +71,10 @@ class AssignmentController extends Controller
 
         return view('teach.assignments.show', [
             'assignment' => $assignment,
+            'otherClasses' => Classroom::where('teacher_id', $request->user()->id)->whereNull('archived_at')
+                ->where('id', '!=', $assignment->classroom_id)->orderBy('name')->get(['id', 'name']),
+            'otherQuizzes' => $assignment->isQuiz() ? Assignment::where('teacher_id', $request->user()->id)->where('type', 'quiz')
+                ->where('id', '!=', $assignment->id)->whereHas('questions')->withCount('questions')->with('classroom:id,name')->latest()->get() : collect(),
             'submissions' => $submissions,
             'revisions' => $revisions,
             'keys' => $keys,
@@ -139,6 +144,63 @@ class AssignmentController extends Controller
         return redirect()->route('teach.classes.show', $classroom)->with('success', 'Deleted.');
     }
 
+    /** Copy an assignment or quiz into one or more of the teacher's other classes, as drafts. */
+    public function copy(Request $request, Assignment $assignment): RedirectResponse
+    {
+        $this->authorizeOwner($request, $assignment);
+        $data = $request->validate(['classroom_ids' => ['required', 'array', 'min:1', 'max:30'], 'classroom_ids.*' => ['integer']], [
+            'classroom_ids.required' => 'Tick at least one class to copy it to.',
+        ]);
+
+        $targets = Classroom::where('teacher_id', $request->user()->id)->whereNull('archived_at')
+            ->whereIn('id', $data['classroom_ids'])->orderBy('name')->get();
+        if ($targets->isEmpty()) {
+            return back()->withErrors(['classroom_ids' => 'Tick at least one of your classes to copy it to.']);
+        }
+
+        $copies = $targets->map(fn (Classroom $target) => $this->service->copyTo($assignment, $target, $this->files));
+        Audit::record('classroom', 'assignment.copied', "Copied \"{$assignment->title}\" to ".$targets->pluck('name')->implode(', '), $assignment);
+
+        if ($copies->count() === 1) {
+            return redirect()->route('teach.assignments.show', $copies->first())->with('success', $targets->first()->id === $assignment->classroom_id
+                ? 'This is a new draft copy. Add, change or remove questions, then publish it. The original and its results are not touched.'
+                : "Copied to {$targets->first()->name} as a draft. Set a due date if you need one, then publish it to the class.");
+        }
+
+        return back()->with('success', 'Copied to '.$copies->count().' classes as drafts: '.$targets->pluck('name')->implode(', ').'. Open each class to publish it.');
+    }
+
+    /** The teacher's work in their other classes, to copy into this one. */
+    public function reuse(Request $request, Classroom $classroom): View
+    {
+        ClassroomController::authorizeOwner($request, $classroom);
+        abort_if($classroom->isArchived(), 403, 'This class is archived.');
+
+        $others = Classroom::where('teacher_id', $request->user()->id)->where('id', '!=', $classroom->id)
+            ->with(['assignments' => fn ($q) => $q->withCount('questions')->latest()])
+            ->orderByRaw('archived_at is not null')->orderBy('name')->get()
+            ->filter(fn ($c) => $c->assignments->isNotEmpty());
+
+        return view('teach.assignments.reuse', ['classroom' => $classroom, 'others' => $others]);
+    }
+
+    /** Adds all the questions of another of the teacher's quizzes. */
+    public function addFromQuiz(Request $request, Assignment $assignment): RedirectResponse
+    {
+        $this->authorizeOwner($request, $assignment);
+        $data = $request->validate(['source_id' => ['required', 'integer']], ['source_id.required' => 'Choose a quiz to take questions from.']);
+        $source = Assignment::where('teacher_id', $request->user()->id)->where('type', 'quiz')->whereKeyNot($assignment->id)->find($data['source_id']);
+        if (! $source) {
+            return back()->withErrors(['source_id' => 'Choose one of your own quizzes.']);
+        }
+
+        $added = $this->service->addFromQuiz($assignment, $source);
+
+        return back()->with($added ? 'success' : 'error', $added
+            ? "{$added} question(s) added from \"{$source->title}\". Edit or remove any you do not want."
+            : 'Every question in that quiz is already in this one.');
+    }
+
     public function addFromBank(Request $request, Assignment $assignment): RedirectResponse
     {
         $this->authorizeOwner($request, $assignment);
@@ -183,7 +245,7 @@ class AssignmentController extends Controller
             fputcsv($out, []);
             fputcsv($out, ['Question', 'Correct answer', 'Answered', 'Got it right', 'Percent right', 'Most common wrong answer']);
             foreach ($report['questions'] as $q) {
-                fputcsv($out, [$q['number'].'. '.$q['stem'], trim($q['correct'].'. '.$q['correct_text']), $q['answered'], $q['right'], $q['percent'] !== null ? $q['percent'].'%' : '', $q['common_wrong'] ? $q['common_wrong'].' ('.$q['common_wrong_count'].')' : '']);
+                fputcsv($out, [$q['number'].'. '.$q['stem'], (string) $q['correct_text'], $q['answered'], $q['right'], $q['percent'] !== null ? $q['percent'].'%' : '', $q['common_wrong'] ? $q['common_wrong'].' ('.$q['common_wrong_count'].')' : '']);
             }
             fclose($out);
         }, Str::slug($assignment->title).'-results.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
@@ -204,6 +266,7 @@ class AssignmentController extends Controller
             'topic_id' => ['nullable', 'integer'],
             'difficulty' => ['nullable', Rule::in(array_keys(PracticeController::DIFFICULTIES))],
             'q' => ['nullable', 'string', 'max:100'],
+            'type' => ['nullable', Rule::in(array_keys(QuizAnswer::TYPES))],
         ]);
         $assignment->load('classroom.subject', 'classroom.classLevel');
         $classroom = $assignment->classroom;
@@ -223,7 +286,7 @@ class AssignmentController extends Controller
         $topic = $subject && ! empty($filters['topic_id']) ? CurriculumNode::where('subject_id', $subject->id)->find($filters['topic_id']) : null;
 
         $questions = $subject
-            ? $this->service->bankQuestions($subject, PracticeController::DIFFICULTIES[$filters['difficulty'] ?? ''] ?? null, $topic, $filters['q'] ?? null, $year)
+            ? $this->service->bankQuestions($subject, PracticeController::DIFFICULTIES[$filters['difficulty'] ?? ''] ?? null, $topic, $filters['q'] ?? null, $year, $filters['type'] ?? null)
                 ->with('currentRevision', 'classLevel:id,name')->orderBy('difficulty')->orderBy('id')->paginate(20)->withQueryString()
             : null;
         $keys = $questions ? QuestionKey::whereIn('question_revision_id', $questions->pluck('current_revision_id'))->pluck('key', 'question_revision_id') : collect();
@@ -270,7 +333,7 @@ class AssignmentController extends Controller
             'assignment' => $assignment,
             'question' => $question,
             'revision' => $revision,
-            'correct' => QuestionKey::where('question_revision_id', $revision->id)->value('key')['correct'] ?? null,
+            'key' => QuestionKey::where('question_revision_id', $revision->id)->value('key') ?? [],
             'marks' => (float) $current->pivot->marks,
             'number' => $assignment->questions()->wherePivot('sort', '<=', $current->pivot->sort)->count(),
             'isCopy' => ! ($question->owner_scope === 'teacher' && $question->author_id === $request->user()->id),
@@ -281,17 +344,12 @@ class AssignmentController extends Controller
     public function updateQuestion(Request $request, Assignment $assignment, Question $question): RedirectResponse
     {
         $this->authorizeOwner($request, $assignment);
-        $count = count((array) $request->input('options', []));
-        $data = $request->validate([
-            'stem' => ['required', 'string', 'max:2000'],
-            'options' => ['required', 'array', 'min:4', 'max:5'],
-            'options.*' => ['required', 'string', 'max:500', 'distinct:ignore_case'],
-            'correct' => ['required', Rule::in(array_slice(['A', 'B', 'C', 'D', 'E'], 0, max(4, min(5, $count))))],
-            'explanation' => ['nullable', 'string', 'max:2000'],
+        abort_unless(isset(QuizAnswer::TYPES[$question->type]), 404);
+        $data = $this->validatedQuestion($request, $question->type, [
             'marks' => ['required', 'numeric', 'min:0.5', 'max:20', 'multiple_of:0.5'],
-        ], ['options.*.distinct' => 'Two options are the same.'], ['options.*' => 'option']);
+        ]);
 
-        $this->service->editQuestion($assignment, $question, $request->user(), $data['stem'], array_values($data['options']), $data['correct'], $data['explanation'] ?? null, (float) $data['marks']);
+        $this->service->editQuestion($assignment, $question, $request->user(), $data['stem'], $data['options'], $data['correct'], $data['explanation'] ?? null, (float) $data['marks']);
 
         return redirect()->route('teach.assignments.show', $assignment)->with('success', 'Question saved.');
     }
@@ -307,18 +365,50 @@ class AssignmentController extends Controller
     public function addOwnQuestion(Request $request, Assignment $assignment): RedirectResponse
     {
         $this->authorizeOwner($request, $assignment);
-        $data = $request->validate([
+        $type = $request->validate(['type' => ['nullable', Rule::in(array_keys(QuizAnswer::TYPES))]])['type'] ?? 'mcq';
+        $data = $this->validatedQuestion($request, $type, [
             'subject_id' => ['required', 'integer', 'exists:subjects,id'],
-            'stem' => ['required', 'string', 'max:2000'],
-            'options' => ['required', 'array', 'size:4'],
-            'options.*' => ['required', 'string', 'max:500'],
-            'correct' => ['required', Rule::in(['A', 'B', 'C', 'D'])],
-            'explanation' => ['nullable', 'string', 'max:2000'],
-        ], [], ['options.*' => 'option']);
+        ]);
 
-        $this->service->addOwnQuestion($assignment, $request->user(), Subject::findOrFail($data['subject_id']), $data['stem'], $data['options'], $data['correct'], $data['explanation'] ?? null);
+        $this->service->addOwnQuestion($assignment, $request->user(), Subject::findOrFail($data['subject_id']), $data['stem'], $data['options'], $data['correct'], $data['explanation'] ?? null, $type);
 
-        return back()->with('success', 'Question added.');
+        return back()->with('success', QuizAnswer::TYPES[$type].' question added.');
+    }
+
+    /**
+     * A question's wording and answer, by type. Multiple choice: 4 or 5 different options and the
+     * right letter. True/false: tf_correct A (True) or B (False). Fill in the blank: 1 to 5
+     * accepted answers, and the question should show the gap as ____.
+     *
+     * @return array{stem: string, options: list<string>, correct: string, explanation: ?string}
+     */
+    private function validatedQuestion(Request $request, string $type, array $extra): array
+    {
+        $rules = ['stem' => ['required', 'string', 'max:2000'], 'explanation' => ['nullable', 'string', 'max:2000']] + $extra;
+
+        if ($type === 'true_false') {
+            $data = $request->validate($rules + ['tf_correct' => ['required', Rule::in(['A', 'B'])]], ['tf_correct.required' => 'Choose whether the statement is true or false.']);
+
+            return ['options' => [], 'correct' => $data['tf_correct']] + $data;
+        }
+        if ($type === 'fill_in') {
+            $request->merge(['accepted' => array_values(array_filter((array) $request->input('accepted', []), fn ($a) => is_string($a) && trim($a) !== ''))]);
+            $data = $request->validate($rules + [
+                'accepted' => ['required', 'array', 'min:1', 'max:5'],
+                'accepted.*' => ['string', 'max:'.QuizAnswer::MAX_TYPED, 'distinct:ignore_case'],
+            ], ['accepted.required' => 'Type at least one accepted answer.', 'accepted.*.distinct' => 'Two accepted answers are the same.'], ['accepted.*' => 'accepted answer']);
+
+            return ['options' => $data['accepted'], 'correct' => ''] + $data;
+        }
+
+        $count = count((array) $request->input('options', []));
+        $data = $request->validate($rules + [
+            'options' => ['required', 'array', 'min:4', 'max:5'],
+            'options.*' => ['required', 'string', 'max:500', 'distinct:ignore_case'],
+            'correct' => ['required', Rule::in(array_slice(['A', 'B', 'C', 'D', 'E'], 0, max(4, min(5, $count))))],
+        ], ['options.*.distinct' => 'Two options are the same.'], ['options.*' => 'option']);
+
+        return ['options' => array_values($data['options'])] + $data;
     }
 
     public function removeQuestion(Request $request, Assignment $assignment, Question $question): RedirectResponse

@@ -2,6 +2,7 @@
 
 namespace App\Services\Classroom;
 
+use App\Http\Controllers\Public\PracticeController;
 use App\Models\Classroom\Assignment;
 use App\Models\Classroom\Submission;
 use App\Models\QuestionBank\QuestionKey;
@@ -20,7 +21,7 @@ class QuizReport
      * @return array{
      *   summary: array{students: int, submitted: int, in_progress: int, not_started: int, average: ?int, highest: ?int, lowest: ?int, average_seconds: ?int, pass_mark: int, passed: int},
      *   students: list<array{name: string, username: ?string, status: string, score: ?float, max: ?float, percent: ?int, seconds: ?int, submitted_at: ?CarbonInterface, late: bool, tab_leaves: int}>,
-     *   questions: list<array{number: int, stem: string, correct: ?string, correct_text: ?string, answered: int, right: int, percent: ?int, common_wrong: ?string, common_wrong_count: int}>
+     *   questions: list<array{number: int, stem: string, type: string, correct: ?string, correct_text: ?string, answered: int, right: int, percent: ?int, common_wrong: ?string, common_wrong_count: int}>
      * }
      */
     public function build(Assignment $quiz, int $passMark = 50): array
@@ -54,21 +55,27 @@ class QuizReport
         $questions = [];
         foreach ($quiz->questions as $i => $question) {
             $revision = $revisions[$question->pivot->question_revision_id] ?? null;
-            $correct = $keys[$question->pivot->question_revision_id]['correct'] ?? null;
+            $key = $keys[$question->pivot->question_revision_id] ?? null;
+            $payload = $revision?->payload;
             $given = $submitted->map(fn ($s) => $s->answers[$question->ulid] ?? null)->filter();
-            $wrong = $given->reject(fn ($g) => $g === $correct)->countBy()->sortDesc();
-            $options = collect($revision?->payload['options'] ?? [])->pluck('text', 'id');
+            $right = $given->filter(fn ($g) => QuizAnswer::isRight($question->type, $g, $key))->count();
+            // Typed answers are grouped ignoring case and spacing, so "Cache" and "cache " count together.
+            $wrong = $given->reject(fn ($g) => QuizAnswer::isRight($question->type, $g, $key))
+                ->groupBy(fn ($g) => $question->type === 'fill_in' ? PracticeController::normalise($g) : $g)
+                ->map(fn ($same) => ['text' => QuizAnswer::givenText($question->type, $payload, $same->first()), 'count' => $same->count()])
+                ->sortByDesc('count');
 
             $questions[] = [
                 'number' => $i + 1,
                 'stem' => (string) $revision?->stem,
-                'correct' => $correct,
-                'correct_text' => $correct ? $options[$correct] ?? null : null,
+                'type' => $question->type,
+                'correct' => $key['correct'] ?? null,
+                'correct_text' => QuizAnswer::correctText($question->type, $payload, $key),
                 'answered' => $given->count(),
-                'right' => $given->filter(fn ($g) => $g === $correct)->count(),
-                'percent' => $submitted->count() ? (int) round($given->filter(fn ($g) => $g === $correct)->count() / $submitted->count() * 100) : null,
-                'common_wrong' => $wrong->isNotEmpty() ? $wrong->keys()->first().'. '.($options[$wrong->keys()->first()] ?? '') : null,
-                'common_wrong_count' => (int) ($wrong->first() ?? 0),
+                'right' => $right,
+                'percent' => $submitted->count() ? (int) round($right / $submitted->count() * 100) : null,
+                'common_wrong' => $wrong->isNotEmpty() ? $wrong->first()['text'] : null,
+                'common_wrong_count' => (int) ($wrong->first()['count'] ?? 0),
             ];
         }
 

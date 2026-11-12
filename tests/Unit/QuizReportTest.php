@@ -123,7 +123,7 @@ class QuizReportTest extends TestCase
         $this->assertSame([2, 2, 2, 1], array_column($questions, 'answered'));
         $this->assertSame([2, 1, 1, 1], array_column($questions, 'right'));
         $this->assertSame('B', $questions[0]['correct']);
-        $this->assertSame('right one', $questions[0]['correct_text']);
+        $this->assertSame('B. right one', $questions[0]['correct_text']);
         $this->assertNull($questions[0]['common_wrong']);
         $this->assertSame('C. wrong two', $questions[1]['common_wrong']);
         $this->assertSame(1, $questions[1]['common_wrong_count']);

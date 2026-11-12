@@ -130,6 +130,8 @@ Route::middleware('guest')->group(function () {
     Route::post('/forgot-password', [Auth\PasswordResetController::class, 'send'])->middleware('throttle:10,1')->name('password.send');
     Route::get('/reset-password', [Auth\PasswordResetController::class, 'edit'])->name('password.reset');
     Route::post('/reset-password', [Auth\PasswordResetController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
+    Route::get('/reset-password/{token}', [Auth\PasswordResetController::class, 'editByEmail'])->name('password.reset.email');
+    Route::post('/reset-password/email', [Auth\PasswordResetController::class, 'updateByEmail'])->middleware('throttle:10,1')->name('password.update.email');
 });
 
 Route::middleware('auth')->group(function () {
@@ -205,6 +207,8 @@ Route::middleware(['auth', 'account:teacher', 'phone.verified', 'password.fresh'
         Route::post('/classes/{classroom}/work', [Teach\AssignmentController::class, 'store'])->name('assignments.store');
         Route::get('/work/{assignment}', [Teach\AssignmentController::class, 'show'])->name('assignments.show');
         Route::get('/work/{assignment}/edit', [Teach\AssignmentController::class, 'edit'])->name('assignments.edit');
+        Route::post('/work/{assignment}/copy', [Teach\AssignmentController::class, 'copy'])->middleware('throttle:30,1')->name('assignments.copy');
+        Route::get('/classes/{classroom}/reuse', [Teach\AssignmentController::class, 'reuse'])->name('assignments.reuse');
         Route::put('/work/{assignment}', [Teach\AssignmentController::class, 'update'])->name('assignments.update');
         Route::delete('/work/{assignment}', [Teach\AssignmentController::class, 'destroy'])->name('assignments.destroy');
         Route::post('/work/{assignment}/publish', [Teach\AssignmentController::class, 'publish'])->name('assignments.publish');
@@ -212,6 +216,7 @@ Route::middleware(['auth', 'account:teacher', 'phone.verified', 'password.fresh'
         Route::post('/work/{assignment}/questions/bank', [Teach\AssignmentController::class, 'addFromBank'])->name('assignments.questions.bank');
         Route::get('/work/{assignment}/bank', [Teach\AssignmentController::class, 'bank'])->name('assignments.bank');
         Route::post('/work/{assignment}/questions/selected', [Teach\AssignmentController::class, 'addSelected'])->name('assignments.questions.selected');
+        Route::post('/work/{assignment}/questions/from-quiz', [Teach\AssignmentController::class, 'addFromQuiz'])->name('assignments.questions.from-quiz');
         Route::get('/bank-topics', [Teach\AssignmentController::class, 'bankTopics'])->name('assignments.bank-topics');
         Route::get('/work/{assignment}/report', [Teach\AssignmentController::class, 'report'])->name('assignments.report');
         Route::get('/work/{assignment}/report.csv', [Teach\AssignmentController::class, 'reportCsv'])->name('assignments.report-csv');

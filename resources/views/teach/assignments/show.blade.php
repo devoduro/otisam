@@ -46,12 +46,23 @@
                     <h2 id="questions-heading" class="font-bold text-gray-800">Questions</h2>
                     @if ($locked)<span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-600"><i class="fas fa-lock mr-1" aria-hidden="true"></i>Locked: students have taken it</span>@endif
                 </div>
+                @if ($locked)
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gold-50 px-4 py-3 text-sm text-gray-800" role="status">
+                        <p class="min-w-0 flex-1">Students have already submitted this quiz, so its questions cannot change and their marks stay fair. To add, change or remove questions, make a copy: it starts as a draft with all these questions.</p>
+                        @unless ($classroom->isArchived())
+                            <form method="POST" action="{{ route('teach.assignments.copy', $assignment) }}">
+                                @csrf
+                                <input type="hidden" name="classroom_ids[]" value="{{ $classroom->id }}">
+                                <x-button variant="accent" icon="fa-clone">Make an editable copy</x-button>
+                            </form>
+                        @endunless
+                    </div>
+                @endif
 
                 <ol class="mt-3 space-y-3">
                     @forelse ($assignment->questions as $question)
                         @php
                             $revision = $revisions[$question->pivot->question_revision_id] ?? null;
-                            $correct = $keys[$question->pivot->question_revision_id]['correct'] ?? null;
                         @endphp
                         <li class="rounded-xl border-[1.5px] border-[#ece9f3] p-3">
                             <div class="flex items-start justify-between gap-3">
@@ -65,12 +76,8 @@
                                     </div>
                                 @endunless
                             </div>
-                            <ul class="mt-2 grid gap-1 text-sm sm:grid-cols-2">
-                                @foreach ($revision?->payload['options'] ?? [] as $o)
-                                    <li class="{{ $o['id'] === $correct ? 'font-semibold text-green-700' : 'text-gray-600' }}">{{ $o['id'] }}. {{ $o['text'] }} @if ($o['id'] === $correct)<i class="fas fa-check" aria-label="correct"></i>@endif</li>
-                                @endforeach
-                            </ul>
-                            <p class="mt-1 text-xs text-gray-400">{{ (float) $question->pivot->marks == 1 ? '1 mark' : (float) $question->pivot->marks.' marks' }} · {{ $question->owner_scope === 'teacher' ? 'Your question' : 'From the question bank' }}</p>
+                            @include('teach.assignments.partials.answer-key', ['type' => $question->type, 'payload' => $revision?->payload, 'key' => $keys[$question->pivot->question_revision_id] ?? []])
+                            <p class="mt-1 text-xs text-gray-400">{{ \App\Services\Classroom\QuizAnswer::TYPES[$question->type] ?? $question->type }} · {{ (float) $question->pivot->marks == 1 ? '1 mark' : (float) $question->pivot->marks.' marks' }} · {{ $question->owner_scope === 'teacher' ? 'Your question' : 'From the question bank' }}</p>
                         </li>
                     @empty
                         <li class="text-sm text-gray-500">No questions yet. Add some from the bank or write your own below.</li>
@@ -85,6 +92,24 @@
                         </span>
                         <i class="fas fa-chevron-right text-primary-600" aria-hidden="true"></i>
                     </a>
+                    @if ($otherQuizzes->isNotEmpty())
+                        <form method="POST" action="{{ route('teach.assignments.questions.from-quiz', $assignment) }}" class="mt-4 rounded-xl border-[1.5px] border-[#ece9f3] p-4">
+                            @csrf
+                            <h3 class="font-semibold text-primary-800"><i class="fas fa-copy mr-1" aria-hidden="true"></i> Add questions from another of your quizzes</h3>
+                            <div class="mt-3 flex flex-wrap gap-2">
+                                <select name="source_id" required class="{{ $control }} min-w-0 flex-1" aria-label="Quiz to take questions from">
+                                    <option value="">Choose a quiz</option>
+                                    @foreach ($otherQuizzes->groupBy(fn ($q) => $q->classroom?->name ?? 'Other') as $className => $quizzes)
+                                        <optgroup label="{{ $className }}">
+                                            @foreach ($quizzes as $q)<option value="{{ $q->id }}" @selected((int) old('source_id') === $q->id)>{{ $q->title }} · {{ $q->questions_count }} {{ Str::plural('question', $q->questions_count) }}</option>@endforeach
+                                        </optgroup>
+                                    @endforeach
+                                </select>
+                                <x-button variant="outline" icon="fa-plus">Add its questions</x-button>
+                            </div>
+                            @error('source_id')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                        </form>
+                    @endif
                     <div class="mt-4 grid gap-4 lg:grid-cols-2">
                         <form method="POST" action="{{ route('teach.assignments.questions.bank', $assignment) }}" class="rounded-xl bg-primary-50 p-4" data-bank-form data-topics-url="{{ route('teach.assignments.bank-topics') }}">
                             @csrf
@@ -110,24 +135,21 @@
                             </div>
                         </form>
 
-                        <form method="POST" action="{{ route('teach.assignments.questions.store', $assignment) }}" class="rounded-xl bg-gold-50 p-4">
+                        <form method="POST" action="{{ route('teach.assignments.questions.store', $assignment) }}" class="rounded-xl bg-gold-50 p-4" data-question-form>
                             @csrf
                             <h3 class="font-semibold text-gold-800"><i class="fas fa-pen-to-square mr-1" aria-hidden="true"></i> Write your own question</h3>
                             <div class="mt-3 space-y-2">
+                                <div class="flex flex-wrap gap-1 rounded-xl bg-white p-1 text-xs font-semibold text-gray-700" role="radiogroup" aria-label="Question type">
+                                    @foreach (\App\Services\Classroom\QuizAnswer::TYPES as $value => $label)
+                                        <label class="cursor-pointer rounded-lg px-2.5 py-1.5 has-[:checked]:bg-gold-500 has-[:checked]:text-primary-950"><input type="radio" name="type" value="{{ $value }}" class="sr-only" @checked(old('type', 'mcq') === $value)>{{ $label }}</label>
+                                    @endforeach
+                                </div>
                                 <select name="subject_id" class="{{ $control }}" required aria-label="Subject">
                                     @include('partials.subject-options', ['levels' => $levels, 'selected' => old('subject_id', $classroom->subject_id)])
                                 </select>
                                 <textarea name="stem" rows="2" maxlength="2000" required class="{{ $control }}" placeholder="Question" aria-label="Question">{{ old('stem') }}</textarea>
                                 @error('stem')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
-                                @foreach (['A', 'B', 'C', 'D'] as $i => $letter)
-                                    <label class="flex items-center gap-2">
-                                        <input type="radio" name="correct" value="{{ $letter }}" required class="accent-[#28409e]" @checked(old('correct') === $letter) title="Mark {{ $letter }} as the correct answer">
-                                        <span class="w-4 text-sm font-bold">{{ $letter }}</span>
-                                        <input name="options[]" value="{{ old('options.'.$i) }}" required maxlength="500" class="{{ $control }}" aria-label="Option {{ $letter }}">
-                                    </label>
-                                @endforeach
-                                @error('options.*')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
-                                <p class="text-xs text-gray-500">Tick the circle beside the correct answer.</p>
+                                @include('teach.assignments.partials.answer-fields', ['type' => null, 'options' => old('options', []), 'correct' => old('correct'), 'tfCorrect' => old('tf_correct'), 'accepted' => old('accepted', []), 'control' => $control, 'compact' => true])
                                 <textarea name="explanation" rows="2" maxlength="2000" class="{{ $control }}" placeholder="Explanation (optional)" aria-label="Explanation">{{ old('explanation') }}</textarea>
                                 <x-button full variant="accent" icon="fa-plus">Add question</x-button>
                             </div>
@@ -200,6 +222,22 @@
                 @endif
             </section>
         @endif
+        <section class="panel p-5" aria-labelledby="copy-heading">
+            <h2 id="copy-heading" class="text-sm font-bold text-gray-800"><i class="fas fa-clone mr-1 text-gold-600" aria-hidden="true"></i>Use in another class</h2>
+            @if ($otherClasses->isEmpty())
+                <p class="mt-2 text-sm text-gray-500">You have no other classes yet. <a href="{{ route('teach.classes.create') }}">Create a class</a> to give it this {{ $assignment->type }} too.</p>
+            @else
+                <p class="mt-1 text-xs text-gray-500">Each class gets its own draft copy with the same {{ $assignment->isQuiz() ? 'questions, marks and settings' : 'instructions and handout' }}. Results stay separate.</p>
+                <form method="POST" action="{{ route('teach.assignments.copy', $assignment) }}" class="mt-3 space-y-2">
+                    @csrf
+                    @foreach ($otherClasses as $other)
+                        <label class="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" name="classroom_ids[]" value="{{ $other->id }}" class="rounded border-gray-300" @checked(in_array($other->id, old('classroom_ids', [])))> {{ $other->name }}</label>
+                    @endforeach
+                    @error('classroom_ids')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+                    <x-button full variant="outline" icon="fa-clone">Copy to selected classes</x-button>
+                </form>
+            @endif
+        </section>
         <form method="POST" action="{{ route('teach.assignments.destroy', $assignment) }}" onsubmit="return confirm('Delete this {{ $assignment->type }} and all submissions?')">
             @csrf @method('DELETE')
             <button type="submit" class="text-sm font-semibold text-red-600 hover:text-red-700"><i class="fas fa-trash mr-1" aria-hidden="true"></i>Delete {{ $assignment->type }}</button>
@@ -230,5 +268,24 @@
             });
     });
 })();
+</script>
+@endpush
+
+@push('scripts')
+<script>
+// "Write your own question": show only the answer fields for the chosen type. Hidden fields are
+// disabled so they are neither required nor sent.
+document.querySelectorAll('[data-question-form]').forEach(function (form) {
+    function show() {
+        var checked = form.querySelector('input[name="type"]:checked'), type = checked ? checked.value : 'mcq';
+        form.querySelectorAll('[data-type-panel]').forEach(function (panel) {
+            var off = panel.dataset.typePanel !== type;
+            panel.hidden = off;
+            panel.querySelectorAll('input, select, textarea').forEach(function (el) { el.disabled = off; });
+        });
+    }
+    form.addEventListener('change', function (e) { if (e.target.name === 'type') { show(); } });
+    show();
+});
 </script>
 @endpush

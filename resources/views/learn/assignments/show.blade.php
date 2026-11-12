@@ -54,16 +54,23 @@
                         @foreach ($assignment->questions as $question)
                             @php
                                 $revision = $review['revisions'][$question->pivot->question_revision_id] ?? null;
-                                $correct = $review['keys'][$question->pivot->question_revision_id]['correct'] ?? null;
+                                $key = $review['keys'][$question->pivot->question_revision_id] ?? null;
+                                $correct = $key['correct'] ?? null;
                                 $given = $submission->answers[$question->ulid] ?? null;
+                                $right = \App\Services\Classroom\QuizAnswer::isRight($question->type, $given, $key);
                             @endphp
-                            <li class="panel p-4 {{ $given === $correct ? 'ring-green-200' : 'ring-red-200' }}">
-                                <p class="font-semibold text-gray-800"><i class="fas {{ $given === $correct ? 'fa-circle-check text-green-600' : 'fa-circle-xmark text-red-600' }} mr-1" aria-hidden="true"></i>{{ $loop->iteration }}. {{ $revision?->stem }}</p>
-                                <ul class="mt-2 grid gap-1 text-sm sm:grid-cols-2">
-                                    @foreach ($assignment->optionsFor($revision, $submission, $question->ulid) as $o)
-                                        <li class="rounded-lg px-2 py-1 {{ $o['id'] === $correct ? 'bg-green-50 font-semibold text-green-800' : ($o['id'] === $given ? 'bg-red-50 text-red-800' : 'text-gray-600') }}">{{ $o['label'] }}. {{ $o['text'] }}@if ($o['id'] === $given) <span class="text-xs">(your answer)</span>@endif</li>
-                                    @endforeach
-                                </ul>
+                            <li class="panel p-4 {{ $right ? 'ring-green-200' : 'ring-red-200' }}">
+                                <p class="font-semibold text-gray-800"><i class="fas {{ $right ? 'fa-circle-check text-green-600' : 'fa-circle-xmark text-red-600' }} mr-1" aria-hidden="true"></i>{{ $loop->iteration }}. {{ $revision?->stem }}</p>
+                                @if ($question->type === 'fill_in')
+                                    <p class="mt-2 text-sm {{ $right ? 'text-green-800' : 'text-red-800' }}">Your answer: <strong>{{ $given ?? 'No answer' }}</strong></p>
+                                    @unless ($right)<p class="text-sm text-green-800">Correct answer: <strong>{{ \App\Services\Classroom\QuizAnswer::correctText('fill_in', null, $key) }}</strong></p>@endunless
+                                @else
+                                    <ul class="mt-2 grid gap-1 text-sm sm:grid-cols-2">
+                                        @foreach ($assignment->optionsFor($revision, $submission, $question->ulid) as $o)
+                                            <li class="rounded-lg px-2 py-1 {{ $o['id'] === $correct ? 'bg-green-50 font-semibold text-green-800' : ($o['id'] === $given ? 'bg-red-50 text-red-800' : 'text-gray-600') }}">@if ($question->type !== 'true_false'){{ $o['label'] }}. @endif{{ $o['text'] }}@if ($o['id'] === $given) <span class="text-xs">(your answer)</span>@endif</li>
+                                        @endforeach
+                                    </ul>
+                                @endif
                                 @if ($revision?->explanation)<p class="mt-2 rounded-lg bg-primary-50 px-3 py-2 text-sm text-primary-800"><strong>Explanation:</strong> {{ $revision->explanation }}</p>@endif
                             </li>
                         @endforeach

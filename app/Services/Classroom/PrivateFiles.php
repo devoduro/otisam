@@ -53,6 +53,18 @@ class PrivateFiles
         ];
     }
 
+    /** A separate copy of a stored file, so either one can later be replaced or deleted on its own. */
+    public function duplicate(string $path, string $folder): ?string
+    {
+        if (! Storage::disk('library')->exists($path)) {
+            return null;
+        }
+        $copy = trim($folder, '/').'/'.now()->format('Y/m').'/'.Str::lower((string) Str::ulid()).'.'.pathinfo($path, PATHINFO_EXTENSION);
+        Storage::disk('library')->copy($path, $copy);
+
+        return $copy;
+    }
+
     public function delete(?string $path): void
     {
         if ($path) {

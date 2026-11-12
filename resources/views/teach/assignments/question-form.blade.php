@@ -1,13 +1,12 @@
 @extends('layouts.portal')
 
 @section('title', 'Edit question '.$number)
-@section('subtitle', $assignment->title)
+@section('subtitle', $assignment->title.' · '.(\App\Services\Classroom\QuizAnswer::TYPES[$question->type] ?? $question->type))
 
 @section('content')
 @php
     $control = 'block w-full rounded-xl border-[1.5px] border-[#e2e0ea] bg-white px-3.5 py-3 text-[15px]';
     $options = old('options', collect($revision->payload['options'] ?? [])->pluck('text')->all());
-    $letters = array_slice(['A', 'B', 'C', 'D', 'E'], 0, max(4, count($options)));
 @endphp
 
 @if ($locked)
@@ -27,19 +26,15 @@
         @error('stem')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
     </div>
 
-    <fieldset class="space-y-2">
-        <legend class="mb-1.5 text-[13.5px] font-bold text-primary-800">Options <span class="font-normal text-gray-500">(tick the correct answer)</span></legend>
-        @foreach ($letters as $i => $letter)
-            <label class="flex items-center gap-2">
-                <input type="radio" name="correct" value="{{ $letter }}" required class="accent-[#28409e]" @checked(old('correct', $correct) === $letter) title="Mark {{ $letter }} as the correct answer">
-                <span class="w-4 text-sm font-bold">{{ $letter }}</span>
-                <input name="options[]" value="{{ $options[$i] ?? '' }}" required maxlength="500" class="{{ $control }}" aria-label="Option {{ $letter }}">
-            </label>
-        @endforeach
-        @error('options')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
-        @error('options.*')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
-        @error('correct')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
-    </fieldset>
+    @include('teach.assignments.partials.answer-fields', [
+        'type' => $question->type,
+        'options' => $options,
+        'correct' => old('correct', $key['correct'] ?? null),
+        'tfCorrect' => old('tf_correct', $key['correct'] ?? null),
+        'accepted' => old('accepted', $key['accepted'] ?? []),
+        'control' => $control,
+        'compact' => false,
+    ])
 
     <div>
         <label for="explanation" class="mb-1.5 block text-[13.5px] font-bold text-primary-800">Explanation <span class="font-normal text-gray-500">(optional, shown after submitting if you allow answers)</span></label>
