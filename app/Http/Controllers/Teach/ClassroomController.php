@@ -44,7 +44,7 @@ class ClassroomController extends Controller
     {
         $this->authorizeOwner($request, $classroom);
 
-        $classroom->load(['subject', 'classLevel', 'students']);
+        $classroom->load(['subject', 'classLevel', 'students.studentProfile']);
         $assignments = $classroom->assignments()->withCount(['submissions as submitted_count' => fn ($q) => $q->whereNotNull('submitted_at')])
             ->latest()->get();
 

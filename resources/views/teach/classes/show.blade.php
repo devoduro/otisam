@@ -51,6 +51,10 @@
                     <div class="min-w-0">
                         <p class="truncate font-medium text-gray-800">{{ $student->name }}</p>
                         <p class="text-xs text-gray-500">@if ($student->username)Username <span class="font-mono">{{ $student->username }}</span> · @endif Joined {{ \Illuminate\Support\Carbon::parse($student->pivot->joined_at)->diffForHumans() }}</p>
+                        <p class="text-xs text-gray-500">
+                            @if ($student->phone)<i class="fas fa-mobile-screen mr-1" aria-hidden="true"></i><a href="tel:{{ $student->phone }}" class="font-mono no-underline">{{ $student->phone }}</a>@else<span class="text-gray-400"><i class="fas fa-mobile-screen mr-1" aria-hidden="true"></i>No phone number</span>@endif
+                            @if ($student->studentProfile?->guardian_phone) · <i class="fas fa-people-roof mr-1" aria-hidden="true"></i>Parent <a href="tel:{{ $student->studentProfile->guardian_phone }}" class="font-mono no-underline">{{ $student->studentProfile->guardian_phone }}</a>@endif
+                        </p>
                     </div>
                     <div class="flex items-center gap-1">
                     <a href="{{ route('teach.activity.index', ['class' => $classroom->ulid, 'student' => $student->id]) }}" class="rounded-lg px-2 py-1 text-sm text-gray-500 hover:bg-primary-50 hover:text-primary-700" title="Activity"><i class="fas fa-chart-line" aria-hidden="true"></i><span class="sr-only">Activity of {{ $student->name }}</span></a>

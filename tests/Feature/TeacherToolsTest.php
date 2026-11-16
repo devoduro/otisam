@@ -352,6 +352,19 @@ class TeacherToolsTest extends TestCase
         $this->assertSame(2, NotificationMessage::where('event_key', 'lesson.reminder')->count());
     }
 
+    public function test_class_page_shows_each_students_phone_number(): void
+    {
+        $this->students['Esi Mensah']->studentProfile->forceFill(['guardian_phone' => '0205550000'])->save();
+
+        $this->actingAs($this->teacher)->get(route('teach.classes.show', $this->class))->assertOk()
+            ->assertSee('href="tel:0241111111"', false)->assertSee('0242222222')
+            ->assertSee('No phone number')->assertSee('Parent')->assertSee('0205550000');
+
+        // Another teacher cannot see this class, so cannot see the numbers.
+        $other = User::factory()->teacher(TeacherVerificationStatus::Approved)->create();
+        $this->actingAs($other)->get(route('teach.classes.show', $this->class))->assertNotFound();
+    }
+
     public function test_pages_link_to_the_new_tools(): void
     {
         $this->actingAs($this->teacher)->get(route('teach.classes.show', $this->class))->assertOk()
