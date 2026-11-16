@@ -163,6 +163,7 @@ Route::middleware(['auth', 'account:student,teacher', 'phone.verified', 'passwor
 Route::middleware(['auth', 'account:student', 'phone.verified', 'password.fresh'])->prefix('learn')->name('learn.')->group(function () {
     Route::get('/', Learn\DashboardController::class)->name('dashboard');
     Route::get('/progress', Learn\ProgressController::class)->name('progress');
+    Route::get('/lessons', [Learn\LessonController::class, 'index'])->name('lessons.index');
     Route::get('/welcome', [Learn\ProfileController::class, 'phone'])->name('phone');
     Route::post('/welcome', [Learn\ProfileController::class, 'savePhone'])->middleware('throttle:10,1')->name('phone.store');
     Route::get('/profile', [Learn\ProfileController::class, 'edit'])->name('profile.edit');
@@ -202,6 +203,15 @@ Route::middleware(['auth', 'account:teacher', 'phone.verified', 'password.fresh'
         Route::get('/class-list/logins/download', [Teach\ClassListController::class, 'download'])->name('class-list.download');
         Route::delete('/class-list/logins', [Teach\ClassListController::class, 'forget'])->name('class-list.forget');
         Route::post('/classes/{classroom}/students/{student}/pin', [Teach\ClassListController::class, 'resetPin'])->middleware('throttle:30,1')->name('classes.students.pin');
+
+        // Student activity, live lessons (Zoom / Meet) and bulk messages.
+        Route::get('/activity', [Teach\ActivityController::class, 'index'])->name('activity.index');
+        Route::get('/activity/download', [Teach\ActivityController::class, 'download'])->middleware('throttle:20,1')->name('activity.download');
+        Route::get('/lessons', [Teach\LessonSessionController::class, 'index'])->name('lessons.index');
+        Route::post('/lessons', [Teach\LessonSessionController::class, 'store'])->middleware('throttle:20,1')->name('lessons.store');
+        Route::post('/lessons/{session}/cancel', [Teach\LessonSessionController::class, 'cancel'])->middleware('throttle:20,1')->name('lessons.cancel');
+        Route::get('/classes/{classroom}/message', [Teach\ClassMessageController::class, 'create'])->name('classes.message');
+        Route::post('/classes/{classroom}/message', [Teach\ClassMessageController::class, 'store'])->middleware('throttle:10,1')->name('classes.message.store');
 
         Route::resource('classes', Teach\ClassroomController::class)->parameters(['classes' => 'classroom'])->except('destroy');
         Route::post('/classes/{classroom}/archive', [Teach\ClassroomController::class, 'archive'])->name('classes.archive');

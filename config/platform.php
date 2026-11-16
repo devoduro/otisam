@@ -62,6 +62,11 @@ return [
         ],
     ],
 
+    // Bulk SMS and email from teachers: most recipients one teacher may reach in a day (SMS costs money).
+    'messaging' => [
+        'daily_limit' => (int) env('MESSAGING_DAILY_LIMIT', 300),
+    ],
+
     // Community Q&A: a post is hidden for review once this many people have reported it.
     'qa' => [
         'hide_after_reports' => (int) env('QA_HIDE_AFTER_REPORTS', 3),

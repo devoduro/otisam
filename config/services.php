@@ -56,6 +56,22 @@ return [
         'placeholder_email_domain' => env('PAYSTACK_PLACEHOLDER_EMAIL_DOMAIN', 'students.otisam.app'),
     ],
 
+    // Zoom Server-to-Server OAuth app: live lessons are made under one Zoom account of the school.
+    'zoom' => [
+        'account_id' => env('ZOOM_ACCOUNT_ID'),
+        'client_id' => env('ZOOM_CLIENT_ID'),
+        'client_secret' => env('ZOOM_CLIENT_SECRET'),
+        'host_user' => env('ZOOM_HOST_USER', 'me'),
+    ],
+
+    // Google Calendar API (for Meet links): one Google account of the school; see docs/LIVE_LESSONS.md.
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'refresh_token' => env('GOOGLE_REFRESH_TOKEN'),
+        'calendar_id' => env('GOOGLE_CALENDAR_ID', 'primary'),
+    ],
+
     // YouTube Data API key (optional). Without it, channel imports read the public RSS feed,
     // which only lists the latest 15 uploads. Lives in .env only.
     'youtube' => [

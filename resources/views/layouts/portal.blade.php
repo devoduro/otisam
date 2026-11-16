@@ -7,6 +7,8 @@
     $links = array_filter([
         ['Dashboard', $home, 'fa-tachometer-alt', request()->routeIs('learn.dashboard', 'teach.dashboard')],
         $isTeacher ? ['My classes', route('teach.classes.index'), 'fa-people-group', request()->routeIs('teach.classes.*', 'teach.assignments.*')] : ['My classes', route('learn.classes.index'), 'fa-people-group', request()->routeIs('learn.classes.*', 'learn.assignments.*')],
+        $isTeacher ? ['Student activity', route('teach.activity.index'), 'fa-chart-line', request()->routeIs('teach.activity.*')] : null,
+        $isTeacher ? ['Live lessons', route('teach.lessons.index'), 'fa-video', request()->routeIs('teach.lessons.*')] : ['Live lessons', route('learn.lessons.index'), 'fa-video', request()->routeIs('learn.lessons.*')],
         $isTeacher ? ['My lesson plans', route('teach.lesson-plans.index'), 'fa-clipboard-list', request()->routeIs('teach.lesson-plans.*')] : null,
         $isTeacher ? ['My video tutorials', route('teach.videos.index'), 'fa-circle-play', request()->routeIs('teach.videos.*')] : null,
         $isTeacher ? ['Lesson materials', route('teach.materials.index'), 'fa-folder-open', request()->routeIs('teach.materials.*')] : null,

@@ -12,6 +12,9 @@
     @unless ($classroom->isArchived())
         <x-button variant="outline" :href="route('teach.class-list.create', ['class' => $classroom->ulid])" icon="fa-file-arrow-up">Upload class list</x-button>
     @endunless
+    <x-button variant="outline" :href="route('teach.classes.message', $classroom)" icon="fa-comment-sms">Message class</x-button>
+    <x-button variant="outline" :href="route('teach.lessons.index', ['class' => $classroom->ulid])" icon="fa-video">Live lesson</x-button>
+    <x-button variant="outline" :href="route('teach.activity.index', ['class' => $classroom->ulid])" icon="fa-chart-line">Activity</x-button>
     <x-button variant="outline" :href="route('teach.classes.edit', $classroom)" icon="fa-pen">Edit</x-button>
 @endsection
 
@@ -50,6 +53,7 @@
                         <p class="text-xs text-gray-500">@if ($student->username)Username <span class="font-mono">{{ $student->username }}</span> · @endif Joined {{ \Illuminate\Support\Carbon::parse($student->pivot->joined_at)->diffForHumans() }}</p>
                     </div>
                     <div class="flex items-center gap-1">
+                    <a href="{{ route('teach.activity.index', ['class' => $classroom->ulid, 'student' => $student->id]) }}" class="rounded-lg px-2 py-1 text-sm text-gray-500 hover:bg-primary-50 hover:text-primary-700" title="Activity"><i class="fas fa-chart-line" aria-hidden="true"></i><span class="sr-only">Activity of {{ $student->name }}</span></a>
                     @if ($student->isClassManaged() && $student->managed_by_id === auth()->id())
                         <form method="POST" action="{{ route('teach.classes.students.pin', [$classroom, $student]) }}" onsubmit="return confirm(@js('Give '.$student->name.' a new PIN? The old PIN will stop working.'))">
                             @csrf
