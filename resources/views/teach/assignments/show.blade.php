@@ -13,6 +13,9 @@
 @section('actions')
     <x-button variant="outline" :href="route('teach.classes.show', $classroom)" icon="fa-arrow-left">Class</x-button>
     <x-button variant="outline" :href="route('teach.assignments.edit', $assignment)" icon="fa-pen">Edit</x-button>
+    @if ($assignment->isQuiz() && $assignment->questions->isNotEmpty())
+        <x-button variant="outline" :href="route('teach.assignments.print', $assignment)" target="_blank" rel="noopener" icon="fa-print">Print</x-button>
+    @endif
     @if ($assignment->status === 'draft')
         <form method="POST" action="{{ route('teach.assignments.publish', $assignment) }}">@csrf<x-button variant="accent" icon="fa-paper-plane">Publish to class</x-button></form>
     @else

@@ -220,6 +220,44 @@ class AssignmentController extends Controller
     }
 
     /** Assessment details for a quiz: summary, every student's result and how each question went. */
+    /**
+     * The quiz as a paper test to print: header with name and index lines, the questions in their
+     * set order (so every copy is the same), and optionally an answer grid and the marking key.
+     */
+    public function printPaper(Request $request, Assignment $assignment): View
+    {
+        $this->authorizeOwner($request, $assignment);
+        abort_unless($assignment->isQuiz(), 404);
+        $options = $request->validate([
+            'part' => ['nullable', Rule::in(['paper', 'key', 'both'])],
+            'columns' => ['nullable', Rule::in(['1', '2'])],
+            'grid' => ['nullable', 'boolean'],
+            'size' => ['nullable', Rule::in(['small', 'normal', 'large'])],
+        ]);
+
+        $assignment->load(['classroom.subject', 'classroom.classLevel', 'questions', 'teacher.teacherProfile']);
+        $revisions = QuestionRevision::whereIn('id', $assignment->questions->pluck('pivot.question_revision_id'))->get()->keyBy('id');
+        $keys = QuestionKey::whereIn('question_revision_id', $revisions->keys())->pluck('key', 'question_revision_id');
+
+        $items = $assignment->questions->values()->map(fn ($q, $i) => [
+            'number' => $i + 1,
+            'type' => $q->type,
+            'marks' => (float) $q->pivot->marks,
+            'revision' => $revisions[$q->pivot->question_revision_id] ?? null,
+            'key' => $keys[$q->pivot->question_revision_id] ?? [],
+        ])->filter(fn ($item) => $item['revision'] !== null)->values();
+
+        return view('teach.assignments.print', [
+            'assignment' => $assignment,
+            'items' => $items,
+            'part' => $options['part'] ?? 'paper',
+            'columns' => (int) ($options['columns'] ?? 1),
+            'grid' => $request->boolean('grid'),
+            'size' => $options['size'] ?? 'normal',
+            'school' => $assignment->teacher?->teacherProfile?->school_name,
+        ]);
+    }
+
     public function report(Request $request, Assignment $assignment, QuizReport $reports): View
     {
         $this->authorizeOwner($request, $assignment);
