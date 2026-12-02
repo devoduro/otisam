@@ -253,6 +253,8 @@ Route::middleware(['auth', 'account:teacher', 'phone.verified', 'password.fresh'
 });
 
 // Invite links
+// Quiz links teachers share with their class: sign in, then straight to the quiz.
+Route::get('/q/{assignment}', Learn\QuizLinkController::class)->middleware('throttle:60,1')->name('quiz.link');
 Route::get('/r/{code}', ReferralController::class)->where('code', '[A-Za-z0-9]{6,12}')->name('referral');
 
 /*

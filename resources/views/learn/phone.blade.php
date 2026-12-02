@@ -10,5 +10,5 @@
     <x-input name="phone" type="tel" label="Phone number" required inputmode="tel" autocomplete="tel" placeholder="024 123 4567" />
     <x-button full>Save and continue</x-button>
 </form>
-<p class="mt-4 text-center text-sm"><a href="{{ route('learn.dashboard') }}" class="font-semibold">Skip for now</a></p>
+<p class="mt-4 text-center text-sm"><a href="{{ route('learn.phone', ['skip' => 1]) }}" class="font-semibold">Skip for now</a></p>
 @endsection

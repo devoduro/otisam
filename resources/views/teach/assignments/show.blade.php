@@ -213,6 +213,32 @@
     </div>
 
     <aside class="space-y-4">
+        {{-- Share with students: a short link that signs them in and opens this work. --}}
+        @php
+            $studentLink = \App\Http\Controllers\Learn\QuizLinkController::url($assignment);
+            $shareText = $assignment->title.': open '.$studentLink.' and sign in with your username and PIN.'
+                .($assignment->isQuiz() && $assignment->time_limit_minutes ? ' You have '.$assignment->time_limit_minutes.' minutes once you start.' : '')
+                .($assignment->due_at ? ' Due '.$assignment->due_at->format('D j M, g:ia').'.' : '');
+        @endphp
+        <section class="panel p-5" aria-labelledby="share-heading" data-share>
+            <h2 id="share-heading" class="text-sm font-bold text-gray-800"><i class="fas fa-link mr-1 text-gold-600" aria-hidden="true"></i>Share with students</h2>
+            @unless ($assignment->isPublished())
+                <p class="mt-1 rounded-lg bg-gold-50 px-3 py-2 text-xs text-gray-700">Publish first: until then students who open the link will not see this {{ $assignment->isQuiz() ? 'quiz' : 'assignment' }}.</p>
+            @endunless
+            <p class="mt-1 text-xs text-gray-500">Students open the link, sign in with their username and PIN, and go straight to this {{ $assignment->isQuiz() ? 'quiz' : 'assignment' }}.</p>
+            <div class="mt-3 flex gap-2">
+                <input type="text" readonly value="{{ $studentLink }}" class="{{ $control }} font-mono text-xs" aria-label="Link for students" data-share-link onclick="this.select()">
+                <button type="button" class="shrink-0 rounded-xl bg-primary-600 px-3 text-sm font-bold text-white hover:bg-primary-700" data-share-copy
+                        onclick="var b = this; navigator.clipboard.writeText(this.previousElementSibling.value).then(function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 2000); });">Copy</button>
+            </div>
+            <div class="mt-3 grid gap-2">
+                <a href="https://wa.me/?text={{ rawurlencode($shareText) }}" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 rounded-xl border-[1.5px] border-[#e2e0ea] px-3 py-2 text-sm font-semibold text-primary-700 no-underline hover:border-gold-500"><i class="fab fa-whatsapp text-green-600" aria-hidden="true"></i>Share on WhatsApp</a>
+                @unless ($classroom->isArchived())
+                    <a href="{{ route('teach.classes.message', [$classroom, 'body' => $shareText]) }}" class="inline-flex items-center justify-center gap-2 rounded-xl border-[1.5px] border-[#e2e0ea] px-3 py-2 text-sm font-semibold text-primary-700 no-underline hover:border-gold-500"><i class="fas fa-paper-plane" aria-hidden="true"></i>Send to the class by SMS or email</a>
+                @endunless
+            </div>
+        </section>
+
         @if ($assignment->isPublished() && $submissions->filter->isSubmitted()->isNotEmpty())
             @php
                 $scored = $submissions->filter(fn ($s) => $s->isSubmitted() && $s->percent() !== null);

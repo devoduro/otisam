@@ -16,7 +16,7 @@
 <x-flash />
 <div class="grid gap-6 lg:grid-cols-3">
     <form method="POST" action="{{ route('teach.classes.message.store', $classroom) }}" class="space-y-5 lg:col-span-2"
-          x-data="{ channel: '{{ old('channel', 'sms') }}', who: '{{ old('who', 'all') }}', body: @js(old('body', '')), ok: true,
+          x-data="{ channel: '{{ old('channel', 'sms') }}', who: '{{ old('who', 'all') }}', body: @js(old('body', $prefill)), ok: true,
                     get parts() { var t = this.body; if (!t) return 0; var plain = /^[\x20-\x7E\n£¥èéùìòÇØøÅåÆæßÉÄÖÑÜ§äöñüà]*$/.test(t); var single = plain ? 160 : 70, multi = plain ? 153 : 67; return t.length <= single ? 1 : Math.ceil(t.length / multi); } }"
           @submit="if (!confirm('Send this message to ' + (who === 'all' ? 'the whole class' : 'the chosen students') + '? SMS messages are paid for and cannot be recalled.')) $event.preventDefault()">
         @csrf
@@ -48,7 +48,7 @@
 
             <div>
                 <label for="body" class="{{ $label }}">Message</label>
-                <textarea id="body" name="body" rows="5" maxlength="1000" required x-model="body" class="{{ $control }}" placeholder="e.g. Tomorrow's Computing class starts at 8:00. Bring your exercise book.">{{ old('body') }}</textarea>
+                <textarea id="body" name="body" rows="5" maxlength="1000" required x-model="body" class="{{ $control }}" placeholder="e.g. Tomorrow's Computing class starts at 8:00. Bring your exercise book.">{{ old('body', $prefill) }}</textarea>
                 <p class="mt-1 text-xs text-gray-500">Your name is added at the end. Plain text only.<span x-show="channel !== 'mail' && body" x-cloak> This is about <strong x-text="parts"></strong> SMS part(s) for each person<span x-show="parts > 1"> (long messages cost more)</span>.</span></p>
                 @error('body')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
             </div>

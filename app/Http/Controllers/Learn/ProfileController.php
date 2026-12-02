@@ -22,6 +22,10 @@ class ProfileController extends Controller
         if (! $request->user()->isClassManaged() || $request->user()->phone) {
             return redirect()->route('learn.dashboard');
         }
+        // "Skip for now" carries on to where the student was going, e.g. a quiz link from the teacher.
+        if ($request->boolean('skip')) {
+            return redirect()->intended(route('learn.dashboard'));
+        }
 
         return view('learn.phone');
     }

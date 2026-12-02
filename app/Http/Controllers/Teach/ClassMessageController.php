@@ -39,6 +39,8 @@ class ClassMessageController extends Controller
             ],
             'limit' => (int) config('platform.messaging.daily_limit'),
             'sentToday' => $this->messenger->sentToday($request->user()),
+            // Text handed over from elsewhere, e.g. "Send to the class" on a quiz page.
+            'prefill' => is_string($request->query('body')) ? Str::limit($request->query('body'), 1000, '') : '',
         ]);
     }
 
