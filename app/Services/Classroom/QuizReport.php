@@ -26,7 +26,7 @@ class QuizReport
      */
     public function build(Assignment $quiz, int $passMark = 50): array
     {
-        $quiz->loadMissing(['classroom.students', 'questions']);
+        $quiz->loadMissing(['classroom.students.studentProfile', 'questions']);
         $submissions = Submission::where('assignment_id', $quiz->id)->get()->keyBy('student_id');
         $revisions = QuestionRevision::whereIn('id', $quiz->questions->pluck('pivot.question_revision_id'))->get()->keyBy('id');
         $keys = QuestionKey::whereIn('question_revision_id', $revisions->keys())->pluck('key', 'question_revision_id');
@@ -38,6 +38,8 @@ class QuizReport
             $students[] = [
                 'name' => $student->name,
                 'username' => $student->username,
+                'phone' => $student->phone,
+                'guardian_phone' => $student->studentProfile?->guardian_phone,
                 'status' => $done ? 'Submitted' : ($s?->started_at ? 'Started, not submitted' : 'Not started'),
                 'score' => $done ? (float) $s->score : null,
                 'max' => $done ? (float) $s->max_score : null,

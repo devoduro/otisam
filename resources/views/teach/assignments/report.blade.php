@@ -10,6 +10,7 @@
 
 @section('actions')
     <x-button variant="outline" :href="route('teach.assignments.show', $assignment)" icon="fa-arrow-left">Back to quiz</x-button>
+    <x-button variant="outline" :href="route('teach.assignments.participation', $assignment)" target="_blank" rel="noopener" icon="fa-clipboard-list">Print who took part</x-button>
     <x-button :href="route('teach.assignments.report-csv', $assignment)" icon="fa-file-csv">Download results</x-button>
 @endsection
 

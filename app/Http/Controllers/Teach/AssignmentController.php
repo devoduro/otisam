@@ -258,6 +258,36 @@ class AssignmentController extends Controller
         ]);
     }
 
+    /**
+     * A printable list of who took part in a quiz and who did not (not started, or started but
+     * never submitted), for the class register or to follow students up.
+     */
+    public function participation(Request $request, Assignment $assignment, QuizReport $reports): View
+    {
+        $this->authorizeOwner($request, $assignment);
+        abort_unless($assignment->isQuiz(), 404);
+        $options = $request->validate([
+            'show' => ['nullable', Rule::in(['both', 'took', 'missed'])],
+            'order' => ['nullable', Rule::in(['name', 'score'])],
+            'phones' => ['nullable', 'boolean'],
+        ]);
+
+        $assignment->load(['classroom.subject', 'teacher.teacherProfile']);
+        $rows = collect($reports->build($assignment)['students']);
+        $took = $rows->where('status', 'Submitted');
+        $took = ($options['order'] ?? 'name') === 'score' ? $took->values() : $took->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        return view('teach.assignments.participation', [
+            'assignment' => $assignment,
+            'took' => $took,
+            'missed' => $rows->where('status', '!=', 'Submitted')->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values(),
+            'show' => $options['show'] ?? 'both',
+            'order' => $options['order'] ?? 'name',
+            'phones' => $request->boolean('phones'),
+            'school' => $assignment->teacher?->teacherProfile?->school_name,
+        ]);
+    }
+
     public function report(Request $request, Assignment $assignment, QuizReport $reports): View
     {
         $this->authorizeOwner($request, $assignment);

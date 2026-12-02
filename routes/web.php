@@ -234,6 +234,7 @@ Route::middleware(['auth', 'account:teacher', 'phone.verified', 'password.fresh'
         Route::post('/work/{assignment}/questions/from-quiz', [Teach\AssignmentController::class, 'addFromQuiz'])->name('assignments.questions.from-quiz');
         Route::get('/bank-topics', [Teach\AssignmentController::class, 'bankTopics'])->name('assignments.bank-topics');
         Route::get('/work/{assignment}/print', [Teach\AssignmentController::class, 'printPaper'])->name('assignments.print');
+        Route::get('/work/{assignment}/participation', [Teach\AssignmentController::class, 'participation'])->name('assignments.participation');
         Route::get('/work/{assignment}/report', [Teach\AssignmentController::class, 'report'])->name('assignments.report');
         Route::get('/work/{assignment}/report.csv', [Teach\AssignmentController::class, 'reportCsv'])->name('assignments.report-csv');
         Route::post('/work/{assignment}/questions', [Teach\AssignmentController::class, 'addOwnQuestion'])->name('assignments.questions.store');
