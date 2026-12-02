@@ -17,6 +17,9 @@ final class QuizAnswer
 
     public const MAX_TYPED = 200;
 
+    /** Most accepted answers a fill-in question can have (the editor and re-marking both use it). */
+    public const MAX_ACCEPTED = 10;
+
     /** The stored payload and answer key for a question the teacher writes. */
     public static function content(string $type, array $options, string $correct): array
     {

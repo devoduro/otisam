@@ -38,7 +38,7 @@
             @forelse ($report['students'] as $i => $r)
                 <tr class="border-t border-gray-100">
                     <td class="px-4 py-2.5 text-gray-400">{{ $i + 1 }}</td>
-                    <td class="px-4 py-2.5"><span class="font-medium text-gray-800">{{ $r['name'] }}</span>@if ($r['username'])<span class="block font-mono text-xs text-gray-400">{{ $r['username'] }}</span>@endif</td>
+                    <td class="px-4 py-2.5">@if ($r['submission_id'])<a href="{{ route('teach.assignments.answers', [$assignment, $r['submission_id']]) }}" class="font-medium" title="See {{ $r['name'] }}'s answers">{{ $r['name'] }}</a>@else<span class="font-medium text-gray-800">{{ $r['name'] }}</span>@endif @if ($r['username'])<span class="block font-mono text-xs text-gray-400">{{ $r['username'] }}</span>@endif</td>
                     <td class="px-4 py-2.5">
                         @if ($r['percent'] !== null)
                             <span class="rounded-full px-2 py-0.5 text-xs font-bold {{ $r['percent'] >= $sum['pass_mark'] ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700' }}">{{ $r['percent'] }}%</span>
@@ -58,6 +58,35 @@
     </table>
 </section>
 
+{{-- Answer grid: who got which question wrong --}}
+@php $sheets = collect($report['students'])->filter(fn ($r) => $r['submission_id']); @endphp
+@if ($sheets->isNotEmpty() && $report['questions'])
+    <section class="panel mt-6 overflow-x-auto p-5" aria-labelledby="grid-heading">
+        <h2 id="grid-heading" class="font-bold text-gray-800">Answer grid</h2>
+        <p class="text-sm text-gray-500"><span class="font-bold text-green-700">✓</span> right · <span class="font-bold text-red-600">✗</span> wrong · <span class="text-gray-400">–</span> left blank. Point at a cell to see the answer; click a name to see the whole paper.</p>
+        <table class="mt-3 text-center text-xs" data-answer-grid>
+            <thead>
+                <tr>
+                    <th class="sticky left-0 bg-white px-2 py-1 text-left">Student</th>
+                    @foreach ($report['questions'] as $q)<th class="px-1 py-1 font-semibold text-gray-500" title="{{ $q['stem'] }}"><a href="#q-{{ $q['ulid'] }}" class="text-gray-500 no-underline">Q{{ $q['number'] }}</a></th>@endforeach
+                    <th class="px-2 py-1">Score</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($sheets as $r)
+                    <tr class="border-t border-gray-100">
+                        <td class="sticky left-0 whitespace-nowrap bg-white px-2 py-1 text-left"><a href="{{ route('teach.assignments.answers', [$assignment, $r['submission_id']]) }}">{{ $r['name'] }}</a></td>
+                        @foreach ($r['answers'] as $a)
+                            <td class="px-1 py-1 font-bold {{ $a['right'] ? 'text-green-700' : ($a['blank'] ? 'text-gray-400' : 'bg-red-50 text-red-600') }}" title="Q{{ $a['number'] }}: {{ $a['blank'] ? 'left blank' : $a['given_text'] }}">{{ $a['right'] ? '✓' : ($a['blank'] ? '–' : '✗') }}</td>
+                        @endforeach
+                        <td class="whitespace-nowrap px-2 py-1 font-semibold">{{ $r['score'] }}/{{ $r['max'] }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </section>
+@endif
+
 {{-- Questions --}}
 <section class="panel mt-6 p-5" aria-labelledby="questions-heading">
     <h2 id="questions-heading" class="font-bold text-gray-800">Questions, hardest first</h2>
@@ -70,7 +99,7 @@
     @endif
     <ol class="mt-3 space-y-3">
         @forelse (QuizReport::questionsSortedByDifficulty($report['questions']) as $q)
-            <li class="rounded-xl border-[1.5px] border-[#ece9f3] p-3">
+            <li class="scroll-mt-24 rounded-xl border-[1.5px] border-[#ece9f3] p-3" id="q-{{ $q['ulid'] }}">
                 <div class="flex flex-wrap items-start justify-between gap-2">
                     <p class="font-medium text-gray-800"><span class="text-gray-400">Q{{ $q['number'] }}.</span> {{ $q['stem'] }}</p>
                     @if ($q['percent'] !== null)
@@ -79,6 +108,9 @@
                 </div>
                 <p class="mt-1 text-sm text-gray-600">Correct: <strong>{{ $q['correct_text'] }}</strong> · {{ $q['right'] }} of {{ $sum['submitted'] }} right @if ($q['answered'] < $sum['submitted']) · {{ $sum['submitted'] - $q['answered'] }} left it blank @endif</p>
                 @if ($q['common_wrong'])<p class="text-sm text-red-700">Most common wrong answer: {{ $q['common_wrong'] }} ({{ $q['common_wrong_count'] }})</p>@endif
+                @if ($sum['submitted'])
+                    @include('teach.assignments.partials.remark', ['q' => $q])
+                @endif
             </li>
         @empty
             <li class="text-sm text-gray-500">This quiz has no questions.</li>

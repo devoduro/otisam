@@ -153,6 +153,8 @@ class ClassListAndTopicQuizTest extends TestCase
 
     public function test_topic_quiz_with_time_limit_and_assessment_details(): void
     {
+        // Time taken is checked to the second, so the clock must not tick between requests.
+        $this->freezeSecond();
         $maths = Subject::where('slug', 'jhs-mathematics')->firstOrFail();
         $fractions = $this->topicWithQuestions($maths, 'Fractions', 6);
         $this->topicWithQuestions($maths, 'Angles', 4);

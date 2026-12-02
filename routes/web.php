@@ -236,6 +236,10 @@ Route::middleware(['auth', 'account:teacher', 'phone.verified', 'password.fresh'
         Route::get('/work/{assignment}/print', [Teach\AssignmentController::class, 'printPaper'])->name('assignments.print');
         Route::get('/work/{assignment}/participation', [Teach\AssignmentController::class, 'participation'])->name('assignments.participation');
         Route::get('/work/{assignment}/report', [Teach\AssignmentController::class, 'report'])->name('assignments.report');
+        Route::get('/work/{assignment}/submissions/{submission}/answers', [Teach\AssignmentController::class, 'answers'])->name('assignments.answers');
+        Route::post('/work/{assignment}/remark/{question}/accept', [Teach\AssignmentController::class, 'remarkAccept'])->middleware('throttle:30,1')->name('assignments.remark.accept');
+        Route::post('/work/{assignment}/remark/{question}/unaccept', [Teach\AssignmentController::class, 'remarkUnaccept'])->middleware('throttle:30,1')->name('assignments.remark.unaccept');
+        Route::post('/work/{assignment}/remark/{question}/correct', [Teach\AssignmentController::class, 'remarkCorrect'])->middleware('throttle:30,1')->name('assignments.remark.correct');
         Route::get('/work/{assignment}/report.csv', [Teach\AssignmentController::class, 'reportCsv'])->name('assignments.report-csv');
         Route::post('/work/{assignment}/questions', [Teach\AssignmentController::class, 'addOwnQuestion'])->name('assignments.questions.store');
         Route::get('/work/{assignment}/questions/{question}/edit', [Teach\AssignmentController::class, 'editQuestion'])->name('assignments.questions.edit');

@@ -17,6 +17,7 @@ use App\Services\Audit;
 use App\Services\Classroom\AssignmentService;
 use App\Services\Classroom\PrivateFiles;
 use App\Services\Classroom\QuizAnswer;
+use App\Services\Classroom\QuizRemarker;
 use App\Services\Classroom\QuizReport;
 use App\Services\Notifications\Notifier;
 use Illuminate\Http\JsonResponse;
@@ -462,7 +463,7 @@ class AssignmentController extends Controller
         if ($type === 'fill_in') {
             $request->merge(['accepted' => array_values(array_filter((array) $request->input('accepted', []), fn ($a) => is_string($a) && trim($a) !== ''))]);
             $data = $request->validate($rules + [
-                'accepted' => ['required', 'array', 'min:1', 'max:5'],
+                'accepted' => ['required', 'array', 'min:1', 'max:'.QuizAnswer::MAX_ACCEPTED],
                 'accepted.*' => ['string', 'max:'.QuizAnswer::MAX_TYPED, 'distinct:ignore_case'],
             ], ['accepted.required' => 'Type at least one accepted answer.', 'accepted.*.distinct' => 'Two accepted answers are the same.'], ['accepted.*' => 'accepted answer']);
 
@@ -485,6 +486,56 @@ class AssignmentController extends Controller
         $this->service->removeQuestion($assignment, $question);
 
         return back()->with('success', 'Question removed.');
+    }
+
+    /** One student's quiz paper: every question, what they answered, and where they lost marks. */
+    public function answers(Request $request, Assignment $assignment, Submission $submission, QuizReport $reports): View
+    {
+        $this->authorizeOwner($request, $assignment);
+        abort_unless($assignment->isQuiz() && $submission->assignment_id === $assignment->id && $submission->isSubmitted(), 404);
+        $assignment->load('classroom');
+
+        return view('teach.assignments.answers', [
+            'assignment' => $assignment,
+            'submission' => $submission->load('student'),
+            'rows' => $reports->sheet($assignment, $submission),
+        ]);
+    }
+
+    /** Re-marking: accept another typed answer for a fill-in question, then mark every paper again. */
+    public function remarkAccept(Request $request, Assignment $assignment, Question $question, QuizRemarker $remarker): RedirectResponse
+    {
+        $this->authorizeOwner($request, $assignment);
+        $answer = $request->validate(['answer' => ['required', 'string', 'max:'.QuizAnswer::MAX_TYPED]])['answer'];
+
+        return $this->remarked($assignment, $question, $remarker->acceptAnswer($assignment, $question, $request->user(), $answer), "\"{$answer}\" is now accepted.");
+    }
+
+    public function remarkUnaccept(Request $request, Assignment $assignment, Question $question, QuizRemarker $remarker): RedirectResponse
+    {
+        $this->authorizeOwner($request, $assignment);
+        $answer = $request->validate(['answer' => ['required', 'string', 'max:'.QuizAnswer::MAX_TYPED]])['answer'];
+
+        return $this->remarked($assignment, $question, $remarker->stopAccepting($assignment, $question, $request->user(), $answer), "\"{$answer}\" is no longer accepted.");
+    }
+
+    /** Re-marking: change which option is correct (when the answer key was wrong). */
+    public function remarkCorrect(Request $request, Assignment $assignment, Question $question, QuizRemarker $remarker): RedirectResponse
+    {
+        $this->authorizeOwner($request, $assignment);
+        $option = $request->validate(['option' => ['required', 'string', 'max:2']])['option'];
+
+        return $this->remarked($assignment, $question, $remarker->setCorrectOption($assignment, $question, $request->user(), $option), 'The correct answer is changed.');
+    }
+
+    /** @param list<array{name: string, from: float, to: float, max: float}> $changes */
+    private function remarked(Assignment $assignment, Question $question, array $changes, string $what): RedirectResponse
+    {
+        $fmt = fn ($n) => rtrim(rtrim(number_format($n, 2, '.', ''), '0'), '.');
+        $list = collect($changes)->map(fn ($c) => "{$c['name']} {$fmt($c['from'])} → {$fmt($c['to'])}")->implode('; ');
+
+        return redirect()->to(route('teach.assignments.report', $assignment).'#q-'.$question->ulid)
+            ->with('success', "{$what} All papers were marked again: ".($changes ? count($changes).' score(s) changed ('.$list.').' : 'no score changed.'));
     }
 
     public function grade(Request $request, Assignment $assignment, Submission $submission): RedirectResponse

@@ -199,7 +199,7 @@
                                         @unless ($assignment->isQuiz())
                                             <input type="number" name="score" step="0.5" min="0" @if ($assignment->max_marks) max="{{ (float) $assignment->max_marks }}" @endif value="{{ $s->score !== null ? (float) $s->score : '' }}" class="{{ $control }}" placeholder="Score" aria-label="Score for {{ $student->name }}">
                                         @else
-                                            <span class="py-2 text-gray-500">Auto-marked</span>
+                                            <a href="{{ route('teach.assignments.answers', [$assignment, $s]) }}" class="py-2 font-semibold">Auto-marked · See answers</a>
                                         @endunless
                                         <textarea name="feedback" rows="1" maxlength="3000" class="{{ $control }}" placeholder="Feedback for the student" aria-label="Feedback for {{ $student->name }}">{{ $s->feedback }}</textarea>
                                         <x-button icon="fa-check">Save</x-button>
@@ -253,7 +253,7 @@
                     <div><dt class="text-gray-500">Average</dt><dd class="text-xl font-extrabold text-primary-700">{{ $scored->isNotEmpty() ? round($scored->avg(fn ($s) => $s->percent())).'%' : '—' }}</dd></div>
                 </dl>
                 @if ($assignment->isQuiz())
-                    <x-button class="mt-4" full variant="accent" :href="route('teach.assignments.report', $assignment)" icon="fa-chart-column">Assessment details</x-button>
+                    <x-button class="mt-4" full variant="accent" :href="route('teach.assignments.report', $assignment)" icon="fa-chart-column">Results, answers &amp; re-marking</x-button>
                 @endif
             </section>
         @endif

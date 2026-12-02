@@ -31,6 +31,9 @@ class QuizReport
         $revisions = QuestionRevision::whereIn('id', $quiz->questions->pluck('pivot.question_revision_id'))->get()->keyBy('id');
         $keys = QuestionKey::whereIn('question_revision_id', $revisions->keys())->pluck('key', 'question_revision_id');
 
+        // Shuffled options carry a different letter for each student, so answers are shown by their text.
+        $letters = ! $quiz->shuffle_options;
+
         $students = [];
         foreach ($quiz->classroom->students as $student) {
             $s = $submissions[$student->id] ?? null;
@@ -48,14 +51,15 @@ class QuizReport
                 'submitted_at' => $done ? $s->submitted_at : null,
                 'late' => (bool) ($done && $s->is_late),
                 'tab_leaves' => (int) ($s?->tab_leaves ?? 0),
+                'submission_id' => $done ? $s->id : null,
+                // One entry per question, in the quiz's order: what they answered and whether it was right.
+                'answers' => $done ? $this->answerRows($quiz, $s, $revisions, $keys, $letters) : [],
             ];
         }
         // Best first; students who have not submitted go to the bottom.
         usort($students, fn ($a, $b) => [$b['percent'] ?? -1, $a['name']] <=> [$a['percent'] ?? -1, $b['name']]);
 
         $submitted = $submissions->filter->isSubmitted();
-        // Shuffled options carry a different letter for each student, so answers are shown by their text.
-        $letters = ! $quiz->shuffle_options;
         $questions = [];
         foreach ($quiz->questions as $i => $question) {
             $revision = $revisions[$question->pivot->question_revision_id] ?? null;
@@ -69,7 +73,22 @@ class QuizReport
                 ->map(fn ($same) => ['text' => QuizAnswer::givenText($question->type, $payload, $same->first(), $letters), 'count' => $same->count()])
                 ->sortByDesc('count');
 
+            // Every different answer given, right ones first, for re-marking.
+            $breakdown = $given->groupBy(fn ($g) => $question->type === 'fill_in' ? PracticeController::normalise($g) : $g)
+                ->map(fn ($same) => [
+                    'value' => $same->first(),
+                    'text' => QuizAnswer::givenText($question->type, $payload, $same->first(), $letters),
+                    'count' => $same->count(),
+                    'right' => QuizAnswer::isRight($question->type, $same->first(), $key),
+                ])->sortBy([['right', 'desc'], ['count', 'desc']])->values()->all();
+
             $questions[] = [
+                'question_id' => $question->id,
+                'ulid' => $question->ulid,
+                'marks' => (float) $question->pivot->marks,
+                'breakdown' => $breakdown,
+                'options' => collect($payload['options'] ?? [])->map(fn ($o) => ['id' => $o['id'], 'text' => $o['text'], 'correct' => $o['id'] === ($key['correct'] ?? null)])->all(),
+                'accepted' => $key['accepted'] ?? [],
                 'number' => $i + 1,
                 'stem' => (string) $revision?->stem,
                 'type' => $question->type,
@@ -102,6 +121,47 @@ class QuizReport
             'students' => $students,
             'questions' => $questions,
         ];
+    }
+
+    /**
+     * One student's paper: every question in the quiz's order with what they answered, the right
+     * answer, and the marks they got.
+     *
+     * @return list<array{number: int, question_id: int, stem: string, type: string, given: ?string, given_text: ?string, correct_text: ?string, right: bool, blank: bool, marks: float, earned: float}>
+     */
+    public function sheet(Assignment $quiz, Submission $submission): array
+    {
+        $quiz->loadMissing('questions');
+        $revisions = QuestionRevision::whereIn('id', $quiz->questions->pluck('pivot.question_revision_id'))->get()->keyBy('id');
+        $keys = QuestionKey::whereIn('question_revision_id', $revisions->keys())->pluck('key', 'question_revision_id');
+
+        return $this->answerRows($quiz, $submission, $revisions, $keys, ! $quiz->shuffle_options);
+    }
+
+    private function answerRows(Assignment $quiz, Submission $submission, Collection $revisions, Collection $keys, bool $letters): array
+    {
+        $rows = [];
+        foreach ($quiz->questions as $i => $question) {
+            $revision = $revisions[$question->pivot->question_revision_id] ?? null;
+            $key = $keys[$question->pivot->question_revision_id] ?? null;
+            $given = QuizAnswer::clean($question->type, $submission->answers[$question->ulid] ?? null);
+            $right = QuizAnswer::isRight($question->type, $given, $key);
+            $rows[] = [
+                'number' => $i + 1,
+                'question_id' => $question->id,
+                'stem' => (string) $revision?->stem,
+                'type' => $question->type,
+                'given' => $given,
+                'given_text' => QuizAnswer::givenText($question->type, $revision?->payload, $given, $letters),
+                'correct_text' => QuizAnswer::correctText($question->type, $revision?->payload, $key, $letters),
+                'right' => $right,
+                'blank' => $given === null,
+                'marks' => (float) $question->pivot->marks,
+                'earned' => $right ? (float) $question->pivot->marks : 0.0,
+            ];
+        }
+
+        return $rows;
     }
 
     public static function duration(?int $seconds): string
